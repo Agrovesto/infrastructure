@@ -26,7 +26,6 @@ nginx.conf.tftpl ── renders /opt/agrovesto/nginx/nginx.conf
 
 | API | `deploy.sh --app` | slot containers | ports (blue/green) | vhost (the API's own) |
 |---|---|---|---|---|
-| agx | `agx-api` | `agx-api-blue` / `-green` | 5019 / 5020 | `dev-agx-api.nomaos.com` |
 | nomaos | `nomaos-api` | `nomaos-api-blue` / `-green` | 5007 / 5008 | `dev-noma-api.nomaos.com` |
 | wallet | `wallet-api` | `wallet-api-blue` / `-green` | 5009 / 5010 | `dev-wallet-api.nomaos.com` |
 | onboarding | `onboarding-api` | `onboarding-api-blue` / `-green` | 5011 / 5012 | `dev-onboarding-api.nomaos.com` |
@@ -45,7 +44,7 @@ pass `Vault__SecretPath` through from `deploy.sh` so ASP.NET configuration sees
 `Vault:SecretPath`; the application must log in with AppRole and read its own KV
 v2 path. See [`docs/vault-service-secrets.md`](vault-service-secrets.md).
 
-Compose services (the placeholder images) hold 5000–5006; the slot pairs start
+Compose services (the placeholder images) hold 5000–5005; the slot pairs start
 above them and never overlap. The slot containers are **not** compose services:
 `deploy.sh` starts them (`--name <app>-<slot>`, on the compose network, with a
 restart policy), so `docker compose up -d` neither starts nor fixes them.
@@ -211,9 +210,9 @@ Every host-refresh path seeds: boot (user_data), `agrovesto-sync.service`, and
 — since 2026-10-13 — the SSM `host-config-refresh` association, including its
 Vault-OIDC branch, which runs compose directly instead of starting the unit.
 Before that, an API opted into blue/green after the host booted was never
-seeded on that path: `nginx.conf` referenced `$agx_api_backend` with no map
-file present, and the whole edge crash-looped
-(`unknown "agx_api_backend" variable`) until the file was copied by hand.
+seeded on that path: `nginx.conf` referenced an upstream variable with no
+matching map file, and the whole edge crash-looped (`unknown variable`) until
+the missing slot file was copied by hand.
 Existing old-format static upstream files require an operator-reviewed migration
 to maps preserving the current target. Do not blindly reset active slots to blue.
 
@@ -281,17 +280,3 @@ After this change, a localhost request through Caddy on port 80 also redirects
 when it carries an API Host header. For a backend-only local diagnostic, call
 nginx from inside its container, or use the real HTTPS hostname. The reference
 `deploy.sh` checks the edge from inside nginx, so it bypasses Caddy's redirect.
-
-### AGX API
-
-AGX uses `--app agx-api`, upstream `agx_api`, and slot ports 5019 (blue)
-and 5020 (green). Its Compose placeholder uses 5006; it does not serve real API
-traffic once blue/green routing is enabled. The active slot file is
-`/opt/nomaos/nginx/upstreams/agx_api.conf`, seeded only when missing.
-
-Point `dev-agx-api.nomaos.com` at the dev Elastic IP, sync the rendered config,
-seed missing slot files through the host refresh process, and deploy the actual
-AGX image using the updated app deployment script. Slots must join `nomaos_edge`
-and the networks needed by their dependencies. Caddy manages HTTPS; until a slot
-is deployed and healthy, backend requests return 502 while `/__edge_health`
-can return 200. No AGX database or production service is added by this change.
