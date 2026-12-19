@@ -129,12 +129,13 @@ run "service_alias_records" {
   command = plan
 
   assert {
-    condition     = length(aws_route53_record.alias) == 6
-    error_message = "Five services plus Vault must be aliased to the ALB."
+    condition     = length(aws_route53_record.alias) == 7
+    error_message = "Six services plus Vault must be aliased to the ALB."
   }
 
   assert {
     condition = toset(keys(aws_route53_record.alias)) == toset([
+      "agx-api",
       "input-api",
       "moneval-api",
       "onboarding-api",
