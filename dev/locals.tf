@@ -492,15 +492,24 @@ locals {
   vault_path_environment = "staging"
   vault_service_env_dir  = "/data/vault/services"
   vault_service_names    = sort(keys(var.apis))
+  # Keep the infrastructure's service keys separate from the logical paths
+  # used by each API. Wallet shares the Nomaos settings document; Input keeps
+  # its historical "input-financing" service name and singular "appsetting".
+  vault_service_secret_paths = {
+    for service in local.vault_service_names :
+    service => lookup({
+      wallet = "nomaos/${local.vault_path_environment}/appsettings"
+      input  = "input-financing/${local.vault_path_environment}/appsetting"
+    }, service, "${service}/${local.vault_path_environment}/appsettings")
+  }
 
   vault_service_policy_files = {
     for service in local.vault_service_names :
     "vault/service-policies/${service}.hcl" => {
       content_type = "text/plain"
       content = templatefile("${path.module}/vault-service-policy.hcl.tftpl", {
-        kv_mount         = local.vault_kv_mount
-        path_environment = local.vault_path_environment
-        service          = service
+        kv_mount    = local.vault_kv_mount
+        secret_path = local.vault_service_secret_paths[service]
       })
     }
   }
@@ -513,19 +522,19 @@ locals {
     "scripts/configure-vault-services.sh" = {
       content_type = "text/x-shellscript"
       content = templatefile("${path.module}/configure-vault-services.sh.tftpl", {
-        environment      = var.environment
-        kv_mount         = local.vault_kv_mount
-        path_environment = local.vault_path_environment
-        env_dir          = local.vault_service_env_dir
-        services         = local.vault_service_names
+        environment          = var.environment
+        kv_mount             = local.vault_kv_mount
+        env_dir              = local.vault_service_env_dir
+        services             = local.vault_service_names
+        service_secret_paths = local.vault_service_secret_paths
       })
     }
     "scripts/write-vault-service-secret.sh" = {
       content_type = "text/x-shellscript"
       content = templatefile("${path.module}/write-vault-service-secret.sh.tftpl", {
-        path_environment = local.vault_path_environment
-        kv_mount         = local.vault_kv_mount
-        services         = local.vault_service_names
+        kv_mount             = local.vault_kv_mount
+        services             = local.vault_service_names
+        service_secret_paths = local.vault_service_secret_paths
       })
     }
   }
@@ -700,6 +709,7 @@ locals {
 
   docker_compose = templatefile("${path.module}/docker-compose.yml.tftpl", {
     apis              = local.apis_with_otel
+    vault_service_secret_paths = local.vault_service_secret_paths
     mssql             = local.mssql
     vault             = var.vault
     domain            = var.domain_name
