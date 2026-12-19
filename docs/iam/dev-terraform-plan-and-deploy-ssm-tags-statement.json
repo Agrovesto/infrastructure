@@ -1,0 +1,6 @@
+{
+  "Sid": "ReadDevTerraformParameterTags",
+  "Effect": "Allow",
+  "Action": "ssm:ListTagsForResource",
+  "Resource": "arn:aws:ssm:eu-west-1:353833416626:parameter/agrovesto-dev/*"
+}
