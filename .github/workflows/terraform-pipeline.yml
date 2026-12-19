@@ -383,6 +383,7 @@ jobs:
         # Keep identity-provider credentials off third-party scan and reporting
         # actions; only Terraform needs them in order to write SSM SecureStrings.
         env:
+          TF_VAR_mssql_sa_password: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD }}
           TF_VAR_grafana_github_client_id: ${{ secrets.GRAFANA_GITHUB_CLIENT_ID }}
           TF_VAR_grafana_github_client_secret: ${{ secrets.GRAFANA_GITHUB_CLIENT_SECRET }}
           TF_VAR_sonarqube_github_client_id: ${{ secrets.SONARQUBE_GITHUB_CLIENT_ID }}
