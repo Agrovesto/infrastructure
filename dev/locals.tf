@@ -214,9 +214,9 @@ locals {
   ]
   vault_oidc_credentials_valid = alltrue(local.vault_oidc_credentials_set)
 
-  # API vhosts that opted into HTTPS with apis.<name>.tls_via_caddy (the agx
-  # API). Each one gets a public certificate on the Caddy edge and a 308 from
-  # plain HTTP; nginx keeps routing the vhost underneath.
+  # API vhosts that opted into HTTPS with apis.<name>.tls_via_caddy. Each one
+  # gets a public certificate on the Caddy edge and a 308 from plain HTTP;
+  # nginx keeps routing the vhost underneath.
   api_tls_domains = [
     for name, api in var.apis : "${api.subdomain}.${var.domain_name}" if api.tls_via_caddy
   ]
@@ -766,13 +766,10 @@ locals {
   blue_green_slot_confs = {
     for bg in local.blue_green_apis :
     "nginx/${bg.upstream_name}-active.conf" => {
-      # The header comment marks the file as Terraform-shipped (deploy.sh
-      # replaces the whole file when it flips slots). Being content, it also
-      # re-uploads every slot object whenever this format changes — which is
-      # how the bucket recovers an object that state lists but S3 is missing
-      # (2026-10-12: nginx/agx_api-active.conf absent while nginx.conf already
-      # referenced $agx_api_backend, so the seeders had no source to copy and
-      # the edge crash-looped on the undefined variable).
+      # The header comment marks this as Terraform-shipped (deploy.sh replaces
+      # the whole file when it flips slots). Because the rendered content is
+      # stored in S3, a format change also re-uploads every slot object. That
+      # lets the host-config refresh recover a missing object before nginx reloads.
       content = format(
         "# Terraform-shipped default (blue); deploy.sh rewrites the live file when it flips slots.\nmap '' $%s_backend {\n  default %s-api-blue:%d;\n}\n",
         bg.upstream_name, bg.key, bg.blue_port,
