@@ -47,7 +47,7 @@ infrastructure/
 Each stack directory is a flat, self-contained Terraform root module:
 `versions.tf` (backend + providers), `variables.tf`, `terraform.auto.tfvars` (real values), `locals.tf`, `outputs.tf`, one file per concern, `imports.tf` (one-shot adoption), `checkov.yml`, `trivy.yml`, `tests/`.
 
-**Tooling versions:** Terraform `>= 1.7` (CI pins `1.10.5`), AWS provider `~> 5.40` in dev and prod (`~> 5.0` elsewhere), random `~> 3.6`.
+**Tooling versions:** CI pins Terraform `1.11.4`; dev requires `>= 1.10` for native S3 lock files and prod requires `>= 1.11` for Terraform test overrides. AWS provider is `~> 5.40` in dev and prod (`~> 5.0` elsewhere), random `~> 3.6`.
 
 ---
 
@@ -276,7 +276,7 @@ Settings: `var.rekognition` (`collections`, `liveness_identity_pool`, `liveness_
 
 ## 12. CI/CD
 
-Source files live in `workflows/` and are copied into `.github/workflows/` (the automation account cannot push to `.github/workflows`).
+Workflow definitions are maintained directly in `.github/workflows/` and invoke the shared `terraform-pipeline.yml` reusable workflow.
 
 | File | Purpose |
 |---|---|
