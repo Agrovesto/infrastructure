@@ -38,7 +38,6 @@ variable "github_sub_patterns" {
   type        = list(string)
   default = [
     "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/main",
-    "repo:Agrovesto@101108012/infrastructure@1360104538:pull_request",
     # Apply jobs run in the "production" GitHub Environment, which changes the sub claim
     "repo:Agrovesto@101108012/infrastructure@1360104538:environment:production"
   ]
