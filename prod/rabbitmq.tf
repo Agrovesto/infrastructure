@@ -22,6 +22,7 @@ resource "aws_secretsmanager_secret_version" "rabbitmq" {
   })
 }
 
+#checkov:skip=CKV2_AWS_5:Amazon MQ attaches this security group to its broker-managed ENIs through aws_mq_broker.rabbitmq.security_groups; the ENIs are AWS-managed and cannot be declared as standalone Terraform resources.
 resource "aws_security_group" "rabbitmq" {
   count       = var.rabbitmq.enabled ? 1 : 0
   name        = "${local.name}-rabbitmq"
@@ -46,6 +47,27 @@ resource "aws_security_group" "rabbitmq" {
     security_groups  = [aws_security_group.rabbitmq_clients[0].id]
   }
   tags = local.tags
+}
+
+# Customer-managed encryption key for Amazon MQ at-rest encryption. Keep this
+# key independent from the broker lifecycle so broker replacement does not
+# destroy access to encrypted broker data.
+resource "aws_kms_key" "rabbitmq" {
+  count                   = var.rabbitmq.enabled ? 1 : 0
+  description             = "Amazon MQ RabbitMQ encryption key for ${local.name}"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  tags                    = merge(local.tags, { Name = "${local.name}-rabbitmq" })
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_kms_alias" "rabbitmq" {
+  count         = var.rabbitmq.enabled ? 1 : 0
+  name          = "alias/${local.name}-rabbitmq"
+  target_key_id = aws_kms_key.rabbitmq[0].key_id
 }
 
 resource "aws_mq_broker" "rabbitmq" {
