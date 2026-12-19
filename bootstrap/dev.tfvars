@@ -4,9 +4,9 @@ account_id       = "353833416626"
 environment      = "dev"
 deploy_role_name = "nomaos-dev-github-terraform" # the role in the AWS_ROLE_ARN_DEV secret
 
-# The trust policy gets REWRITTEN to exactly these patterns on apply. dev.yml
-# deploys on push to `dev` and plans on PRs into `dev`, so `dev` must stay in
-# the list or dev CI loses AWS access. Compare with the role's current trust
+# The deploy role is limited to trusted dev pushes and the protected dev
+# environment. PRs use the separate read-only plan role configured below.
+# Compare with the role's current trust
 # policy first:
 #   aws iam get-role --role-name nomaos-dev-github-terraform --query Role.AssumeRolePolicyDocument
 # Restrict the imported role to this repository before the next apply.
