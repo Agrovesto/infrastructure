@@ -212,7 +212,7 @@ run "target_groups" {
   }
 
   assert {
-    condition = alltrue([for _, target_group in aws_lb_target_group.services : one(target_group.health_check).path == "/health/ready"])
+    condition     = alltrue([for _, target_group in aws_lb_target_group.services : one(target_group.health_check).path == "/health/ready"])
     error_message = "Every production API target group must use the shared readiness endpoint; root-path checks are not an application readiness contract."
   }
 
