@@ -122,6 +122,7 @@ resource "aws_mq_broker" "rabbitmq" {
 # Network ACLs/SGs identify ENIs, not ECS cluster identity; IAM must govern who
 # can attach this group. The existing ECS SG supplies application egress.
 resource "aws_security_group" "rabbitmq_clients" {
+  #checkov:skip=CKV2_AWS_5:ECS Fargate attaches this group to service-managed task ENIs through aws_ecs_service.network_configuration; those ENIs are AWS-managed and cannot be declared as standalone Terraform resources.
   count       = var.rabbitmq.enabled ? 1 : 0
   name        = "${local.name}-rabbitmq-clients"
   description = "RabbitMQ client identity for this cluster's application services"
