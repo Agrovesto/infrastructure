@@ -71,6 +71,16 @@ services = {
     health_check_path = "/health/ready"
     environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5005" }
   }
+  agx = {
+    image             = "ealen/echo-server:latest"
+    port              = 5006
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "agx-api"
+    health_check_path = "/health/ready"
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5006" }
+  }
 }
 
 # --- OpenTelemetry (traces + metrics) ------------------------------------------
