@@ -308,11 +308,11 @@ Workflow definitions are maintained directly in `.github/workflows/` and invoke 
 - Use `command = plan` by default. Assert only on values known at plan time; mocked ARNs are random, so JSON policies containing ARNs are unknown in plan. Use `command = apply` only when the stack tolerates random ARNs (prod does; dev does not, because of ARN validation on alarms, the scheduler and SNS).
 - Coverage = resource/data blocks referenced by at least one test ÷ all blocks.
 
-| Stack | Tests | Coverage |
-|---|---|---|
-| dev | 34 | 100% (81/81) |
-| prod | 64 | 100% (133/133) |
-| monitoring | 24 | 100% (94/94) |
+| Stack | Tests passed | Resource coverage |
+|---|---:|---:|
+| dev | 72 | 100% (119/119) |
+| prod | 69 | 98.6% (140/142) |
+| monitoring | 32 | 100% (99/99) |
 
 Run locally:
 
