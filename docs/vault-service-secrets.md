@@ -2,7 +2,7 @@
 
 This runbook configures the **Dev EC2 API services** (`var.apis` in
 `dev/terraform.auto.tfvars`) to authenticate to the existing dev Vault. Prod's
-five ECS APIs use the separate AppRole and Secrets Manager design documented in
+six ECS APIs use the separate AppRole and Secrets Manager design documented in
 [the Prod runbook](prod-vault-service-secrets.md); Prod does not use EC2 host env
 files.
 
@@ -14,22 +14,23 @@ to match the application configuration contract.
 ## Layout and access boundaries
 
 For the current Dev API map, Terraform creates a separate read policy, AppRole
-and host env file for each API. The service key is not always the KV path: Wallet
-shares the Nomaos settings document, and Input Financing uses its legacy
-logical service name and singular `appsetting` suffix.
+and host env file for each API. Wallet and AGX each use their own matching
+logical path. Input Financing retains its legacy logical service name and
+singular `appsetting` suffix.
 
 | API | KV v2 path in Vault UI | Policy | AppRole | Host env file |
 |---|---|---|---|---|
 | `nomaos` | `kv/nomaos/staging/appsettings` | `dev-nomaos-read` | `dev-nomaos` | `/data/vault/services/nomaos.env` |
-| `wallet` | `kv/nomaos/staging/appsettings` | `dev-wallet-read` | `dev-wallet` | `/data/vault/services/wallet.env` |
+| `wallet` | `kv/wallet/staging/appsettings` | `dev-wallet-read` | `dev-wallet` | `/data/vault/services/wallet.env` |
 | `onboarding` | `kv/onboarding/staging/appsettings` | `dev-onboarding-read` | `dev-onboarding` | `/data/vault/services/onboarding.env` |
 | `input` | `kv/input-financing/staging/appsetting` | `dev-input-read` | `dev-input` | `/data/vault/services/input.env` |
 | `moneval` | `kv/moneval/staging/appsettings` | `dev-moneval-read` | `dev-moneval` | `/data/vault/services/moneval.env` |
 | `serviceprovider` | `kv/serviceprovider/staging/appsettings` | `dev-serviceprovider-read` | `dev-serviceprovider` | `/data/vault/services/serviceprovider.env` |
+| `agx` | `kv/agx/staging/appsettings` | `dev-agx-read` | `dev-agx` | `/data/vault/services/agx.env` |
 
 The policy for each service grants `read` only on that service's KV v2 data
 path (`kv/data/<logical-secret-path>`) and descendants. Wallet and Nomaos
-have distinct AppRoles and policies even though they read the same KV document.
+have distinct AppRoles and policies. AGX also has its own isolated read policy.
 No service can list or write KV data or read another service's path. The only
 auth paths are `auth/token/renew-self`, `auth/token/lookup-self` and
 `auth/token/revoke-self`; the human Vault operator policy remains separate.
@@ -122,7 +123,7 @@ bash /opt/agrovesto/scripts/write-vault-service-secret.sh wallet /run/wallet-sec
 
 The helper rejects files readable by group/other, rejects unknown service names,
 wraps the object for KV v2, writes to the mapped service path (for
-example `kv/data/nomaos/staging/appsettings` for Wallet), and suppresses the Vault response body. Remove the temporary JSON file using the approved local
+example `kv/data/wallet/staging/appsettings` for Wallet), and suppresses the Vault response body. Remove the temporary JSON file using the approved local
 handling process after a successful write. Never type real secret values in the
 command itself or commit the JSON file.
 
