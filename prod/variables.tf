@@ -223,7 +223,7 @@ variable "otel" {
     # and configure an OpenTelemetry logs SDK/exporter for records to be emitted.
     logs_exporter = optional(string, "otlp")
 
-    # Sample everything: five services at one task each is not enough volume for
+    # Sample everything: six services at one task each is not enough volume for
     # tail sampling to earn its keep, and a dropped trace is one you cannot go
     # and look at later. Lower this (0.1 = 10%) if the Tempo volume on EFS grows.
     traces_sampler     = optional(string, "parentbased_traceidratio")
