@@ -632,6 +632,15 @@ run "rekognition" {
     condition     = aws_iam_role_policy.app_rekognition != null && aws_iam_role_policy.app_rekognition.name == "${local.name}-app-rekognition"
     error_message = "The application role gets the Rekognition policy, with a fixed name (a missing name = line makes AWS generate one and replace it every deploy)."
   }
+
+  assert {
+    condition = (
+      strcontains(aws_iam_role_policy.app_rekognition.policy, "sns:GetTopicAttributes") &&
+      strcontains(aws_iam_role_policy.app_rekognition.policy, "sns:Publish") &&
+      strcontains(aws_iam_role_policy.app_rekognition.policy, aws_sns_topic.rekognition_video.arn)
+    )
+    error_message = "The EC2 app role can inspect and publish only to the Rekognition video outbox topic."
+  }
 }
 
 run "rekognition_minimal" {
