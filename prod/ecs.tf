@@ -163,12 +163,7 @@ resource "aws_ecs_service" "services" {
     # Private subnets only — no public IPs on tasks (CKV_AWS_333 friendly).
     # var.single_az_ecs pins every task to the first AZ (single-AZ for now).
     subnets = var.single_az_ecs ? [aws_subnet.private[0].id] : aws_subnet.private[*].id
-    # Keep the client-SG resource reference direct so static security scanners
-    # can trace its attachment to every ECS service network interface.
-    security_groups = var.rabbitmq.enabled ? [
-      aws_security_group.ecs.id,
-      aws_security_group.rabbitmq_clients[0].id
-    ] : [aws_security_group.ecs.id]
+    security_groups  = [aws_security_group.ecs.id]
     assign_public_ip = false
   }
 

@@ -164,13 +164,13 @@ Workflows in `.github/workflows/` manage automated deployments:
 
 ## 💰 Cost Management
 
-The latest PR Infracost run reports **$553–558/month** as a combined planning estimate for Dev, the Prod application stack, and Monitoring. The largest variable is the enabled Amazon MQ RabbitMQ broker in Prod.
+After removing the Production Amazon MQ RabbitMQ broker (while retaining the NAT Gateway), the estimated combined run rate is **~$307–312/month** across Dev, the Production application stack, and Monitoring.
 
 - **Dev**: ~$44.84/month (scheduled `t3.large`, 160 GB gp3, seven API services, EIP and small ECR/S3 usage).
-- **Prod application**: ~$408.62–413.12/month including six API services, Vault, and the single-instance `mq.m7g.large` RabbitMQ broker with 200 GB EBS storage. Without RabbitMQ, approximately ~$164.04–168.54/month including the same IPv4 and egress allowances.
-- **Monitoring**: ~$99.89/month (latest $96.21 Infracost baseline plus scheduled-task and Cloud Map extras; separate Terraform root in the Prod account).
+- **Prod application**: ~$162.64–167.14/month including six API Fargate services, Vault, RDS SQL Server Express, ALB, and the retained NAT Gateway.
+- **Monitoring**: ~$99.89/month (five always-on Fargate services, persistent EFS, scheduled collectors and Cloud Map; separate Terraform root in the Prod account).
 
-These are estimates, not a live AWS bill. Dev runs 260 EC2 hours/month in the usage model; Prod assumes 50 GB monthly NAT processing and low traffic. The latest baseline came from the PR Infracost jobs; manual public IPv4/egress and Monitoring scheduled-task/Cloud Map extras are added separately. The AGX Prod task still uses a bootstrap echo-server image, not the real AGX application.
+The Production estimate assumes 50 GB monthly NAT processing and low traffic. Removing RabbitMQ removes its broker, 200 GB broker storage, dedicated KMS key, and broker credential secret; the NAT Gateway and private-subnet egress remain. These are planning estimates, not a live AWS bill. The AGX Prod task still uses a bootstrap echo-server image, not the real AGX application.
 
 Use `./scripts/infracost.sh` to generate a fresh Terraform-backed cost report (requires `INFRACOST_API_KEY`). Compare the result with Cost Explorer before changing production resources.
 ---

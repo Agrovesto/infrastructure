@@ -160,54 +160,47 @@ the instance is stopped. The Dev Infracost report currently estimates 7 ECR
 repositories, but the ECR storage price is not available in the price list and
 should be checked against Cost Explorer.
 
-### Prod application — approximately $408.62–413.12/month
+### Prod application — approximately $162.64–167.14/month
 
 | Component | Approx. monthly USD | Basis |
 | --- | ---: | --- |
 | Six API Fargate tasks + Vault | $63.07 | Seven tasks at 0.25 vCPU / 0.5 GB, always on |
-| NAT Gateway | $37.44 | 730 hours plus 50 GB processed |
+| NAT Gateway | $37.44 | One retained gateway, 730 hours plus 50 GB processed |
 | RDS SQL Server Express + storage | $23.14 | Single-AZ `db.t3.micro`, 50 GB gp2 |
-| Application Load Balancer | $18.41 | Base hours plus current low-traffic LCU assumption |
-| Amazon MQ RabbitMQ broker | $222.58 | `mq.m7g.large`, single-instance, 730 hours |
-| Amazon MQ EBS storage | $22.00 | 200 GB × $0.11/GB-month; explicit in `infracost-usage/prod.yml` |
-| Other Terraform-priced resources | $11.03 | Remaining amount in the $397.67 Infracost total |
-| Prod public IPv4 addresses | $10.95 | NAT EIP plus two public ALB AZ addresses |
+| Application Load Balancer | $18.41 | Base hours plus low-traffic LCU assumption |
+| Other Terraform-priced resources | $9.63 | Remaining DNS, alarms, KMS, secrets, logs, storage and S3 resources |
+| Prod public IPv4 addresses | $10.95 | NAT EIP plus public ALB addresses |
 | Internet egress | $0–4.50 | 50 GB planning volume; depends on account-wide free-tier use |
-| **Prod estimate** | **$408.62–413.12** | Includes the six API services, Vault and RabbitMQ |
+| **Prod estimate** | **$162.64–167.14** | RabbitMQ removed; NAT retained |
 
-The current Infracost output prices the single-instance RabbitMQ broker at
-$222.58/month and its fixed 200 GB EBS volume at $22/month. The broker plus
-storage is therefore **$244.58/month**. The 200 GB storage assumption is set
-explicitly in `infracost-usage/prod.yml`; smaller configurable volumes apply
-to M7g cluster deployments, not this single-instance mode. See
-[AWS Amazon MQ pricing](https://aws.amazon.com/amazon-mq/pricing/) and
-[Amazon MQ instance types](https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/rmq-broker-instance-types.html).
+The prior Production Infracost total was $397.67/month. Removing the RabbitMQ broker
+($222.58), its fixed 200 GB EBS volume ($22.00), dedicated KMS key ($1.00), and
+broker credential secret ($0.40) reduces the projected Terraform-priced baseline
+to approximately **$151.69/month**. Adding the unchanged public IPv4 and egress
+allowances gives the estimate above. The NAT Gateway, its EIP and the private
+subnet default routes remain configured.
 
-Without the RabbitMQ broker, the Prod application estimate falls by about
-$244.58 to approximately **$164.04–168.54/month including public IPv4 and the
-same egress allowance**. Do not disable or destroy it until the team has checked
-queue depth, client connections, publishers, external integrations, and any
-messages that need export. Its Terraform lifecycle is deliberately protected
-against accidental deletion.
+RabbitMQ is removed from the Production Terraform configuration, including its
+broker, password generation, admin secret, KMS key, security groups, output,
+variable, cost-usage assumption and tests. The next Terraform apply will plan to
+destroy the broker and its associated resources. Drain/export any messages and
+confirm there are no publishers, consumers or external integrations before
+applying. This PR does not run a production apply.
 
 The AGX ECS task currently uses the same echo-server bootstrap placeholder as
-the other Prod services. The baseline prices its compute even though the real
-AGX business API image is not yet wired. Replace the placeholder image before
-routing production traffic; do not treat the placeholder as a live application.
+the other Prod services. Replace the placeholder image before routing production
+traffic; do not treat the placeholder as a live application.
 
 ### Monitoring — approximately $99.89/month
 
-The latest Monitoring Infracost PR run reports **$96.21/month** for the
-Terraform root. Add ~$3.08 of scheduled collector tasks and $0.60 for Cloud Map
-namespace/lookups, for an estimated **$99.89/month**. This remains a Prod-account
-cost even though it is not part of the `prod/` Terraform root.
+The latest Monitoring Infracost PR run reports **$96.21/month** for the Terraform root. Its five always-on Fargate services (Edge/Alloy, Grafana, Loki, Prometheus and Tempo) cost about $90.10/month in total. The 25 GB one-zone EFS volume adds $4.40; the monitoring KMS key adds $1.00; CloudWatch logs, S3 configuration/CUR buckets and DNS queries make up the small remainder. Add about $3.08 for scheduled collector/SQL metrics/budget tasks and $0.60 for Cloud Map's private namespace and DNS lookups, giving **$99.89/month**. This remains a Prod-account cost even though it is not part of the `prod/` Terraform root.
 
 | Environment grouping | Approx. monthly USD |
 | --- | ---: |
 | Dev | $44.84 |
-| Prod application, including RabbitMQ | $408.62–413.12 |
+| Prod application, without RabbitMQ and with NAT retained | $162.64–167.14 |
 | Monitoring (separate root in Prod account) | $99.89 |
-| **Combined** | **$553.35–557.85** |
+| **Combined** | **$307.37–311.87** |
 
 These are planning estimates, not a live AWS bill. They use the latest CI
 Infracost output and the manual extras listed in `infracost-extras.json`.
