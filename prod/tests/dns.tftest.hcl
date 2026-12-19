@@ -80,6 +80,14 @@ variables {
       memory        = 512
       desired_count = 1
       subdomain     = "serviceprovider-api"
+  
+  }    agx = {
+      image         = "ealen/echo-server:latest"
+      port          = 5006
+      cpu           = 256
+      memory        = 512
+      desired_count = 1
+      subdomain     = "agx-api"
     }
   }
 }
