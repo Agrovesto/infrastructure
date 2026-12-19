@@ -11,7 +11,6 @@ variable "account_id" {
 
 locals {
   import_state_bucket = "nomaos-tfstate-${var.account_id}-eu-west-1"
-  import_policy_arn   = "arn:aws:iam::${var.account_id}:policy/${var.deploy_role_name}-policy"
 }
 
 import {
@@ -48,31 +47,6 @@ import {
 import {
   to = aws_iam_role.deploy
   id = var.deploy_role_name
-}
-
-variable "import_deploy_policy" {
-  description = "Import the existing <role>-policy + its attachment (true when this module created the role, false when the policy doesn't exist yet: apply creates it)"
-  type        = bool
-  default     = true
-}
-
-# Scoped policy (deploy_admin_access = false). for_each on import needs Terraform >= 1.7.
-import {
-  for_each = var.import_deploy_policy && !var.deploy_admin_access ? toset(["this"]) : toset([])
-  to       = aws_iam_policy.deploy_scoped[0]
-  id       = local.import_policy_arn
-}
-
-import {
-  for_each = var.import_deploy_policy && !var.deploy_admin_access ? toset(["this"]) : toset([])
-  to       = aws_iam_role_policy_attachment.deploy_scoped[0]
-  id       = "${var.deploy_role_name}/${local.import_policy_arn}"
-}
-
-import {
-  for_each = var.deploy_admin_access ? toset(["this"]) : toset([])
-  to       = aws_iam_role_policy_attachment.deploy_admin[0]
-  id       = "${var.deploy_role_name}/arn:aws:iam::aws:policy/AdministratorAccess"
 }
 
 import {

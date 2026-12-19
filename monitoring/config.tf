@@ -42,7 +42,7 @@ locals {
     "collector/cw_metrics.py"           = file("${path.module}/scripts/cw_metrics.py")
     "prometheus/rules/cloudwatch.yml"   = local.prometheus_cloudwatch_rules
     "grafana/dashboards/resources.json" = file("${path.module}/dashboards/resources.json")
-  } : {}, local.alb_log_shipping_enabled ? {
+    } : {}, local.alb_log_shipping_enabled ? {
     "collector/alb_logs.py"           = file("${path.module}/scripts/alb_logs.py")
     "prometheus/rules/alb.yml"        = local.prometheus_alb_rules
     "grafana/dashboards/traffic.json" = file("${path.module}/dashboards/traffic.json")

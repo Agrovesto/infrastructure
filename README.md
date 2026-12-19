@@ -148,13 +148,11 @@ ssh -N -L 6379:127.0.0.1:6379 ubuntu@<DEV_EIP>
 Workflows in `.github/workflows/` manage automated deployments:
 
 1. **Lint & Scan**: `terraform fmt`, Checkov (Security), Trivy (Vulnerabilities/Secrets).
-2. **Test & Coverage**: `terraform test` with mock AWS provider.
-    - **Dev**: 60% coverage gate.
-    - **Prod**: 70% coverage gate.
-    - **Monitoring**: 95% coverage gate.
-3. **SonarQube**: Code quality analysis.
-4. **Plan**: Infracost cost estimates + Terraform Plan (posted to PR).
-5. **Apply**: Automated apply on merge to `dev` (Dev) or `main` (Prod/Monitoring).
+2. **Test & Coverage**: `terraform test` with mock AWS provider and a 95% resource coverage gate for dev, prod and monitoring.
+3. **SonarQube**: Code quality analysis when configured.
+4. **Cost**: Infracost breakdowns and PR cost diffs when configured.
+5. **Plan**: PRs run formatting, tests and validation without AWS credentials. Trusted pushes to `devops`, `dev` and `main` run remote plans using the single deployment role for the target account.
+6. **Apply**: Pushes to `dev` or `main` apply only after a successful change plan; production apply remains behind the `production` GitHub Environment.
 
 ---
 
@@ -243,5 +241,5 @@ python3 scripts/tf_coverage.py <folder>
 
 ## 📄 License & Notes
 - This infrastructure is managed by Agrovesto.
-- **State Locking**: Currently relies on GitHub Action concurrency groups.
-- **Terraform Version**: Required `>= 1.7.0` (pinned to `1.10.5` in CI).
+- **State Locking**: S3 native lock files (`use_lockfile = true`) plus workflow concurrency groups.
+- **Terraform Version**: CI pins `1.11.4`; dev requires `>= 1.10.0`, and prod/bootstrap require `>= 1.11.0`.

@@ -2,9 +2,9 @@
 # Reusable Terraform pipeline for ONE stack. Called by dev.yml, prod.yml and
 # devops.yml. Copy this whole folder into .github/workflows/.
 #
-# Pull request : metadata -> scans (Checkov, Trivy) -> test+coverage ->
-#                SonarQube -> Infracost -> fmt / validate / plan / diff (PR comment)
-# Push         : same checks, then plan + apply (only when inputs.deploy is true)
+# Pull request : metadata -> scans -> tests/coverage -> SonarQube -> Infracost ->
+#                fmt / validate only (no AWS credentials or remote state access)
+# Trusted push : same checks -> remote plan with the account role -> protected apply
 # =============================================================================
 name: terraform-pipeline
 
@@ -19,12 +19,12 @@ on:
         description: "GitHub Environment for the apply job (add required reviewers on it for prod)"
         type: string
         required: true
-      role_secret:
-        description: "Name of the repo secret holding the OIDC deploy role ARN"
-        type: string
-        default: ""
+      plan:
+        description: "Run a remote-state plan on trusted push events using the account deployment role; PRs remain AWS credential-free"
+        type: boolean
+        default: true
       deploy:
-        description: "Run plan/apply against AWS. false = checks only (devops playground)"
+        description: "Allow apply on trusted pushes after a successful plan"
         type: boolean
         default: true
       vault_oidc_restart_ack:
@@ -76,11 +76,9 @@ permissions:
 
 env:
   AWS_REGION: eu-west-1
-  TF_VERSION: "1.10.5"
+  TF_VERSION: "1.11.4"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
-  # Only dev needs it; empty elsewhere (unused variables are ignored).
-  TF_VAR_mssql_sa_password: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD }}
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -320,7 +318,7 @@ jobs:
             --tag "${{ inputs.stack }}"
 
   # ---------------------------------------------------------------------------
-  # fmt / validate / plan / diff. On PRs the plan goes into a PR comment.
+  # fmt / validate / plan / diff. PRs get validation status; trusted pushes get remote plans.
   # ---------------------------------------------------------------------------
   terraform-plan:
     name: "fmt / validate / plan (${{ inputs.stack }})"
@@ -329,7 +327,7 @@ jobs:
       id-token: write
       pull-requests: write
     env:
-      TF_WORKSPACE: ${{ inputs.deploy && inputs.workspace || '' }}
+      TF_WORKSPACE: ${{ inputs.plan && github.event_name == 'push' && inputs.workspace || '' }}
     needs: [security-scan, terraform-test, sonarqube]
     runs-on: ubuntu-latest
     defaults:
@@ -346,8 +344,20 @@ jobs:
         id: fmt
         run: terraform fmt -check -recursive -diff
 
-      - name: AWS credentials (OIDC)
-        if: inputs.deploy
+      # PR validation deliberately does not assume AWS roles or read Terraform
+      # state. Remote plans run only from trusted branch pushes.
+      - name: Verify account role for trusted remote plan
+        if: inputs.plan && github.event_name == 'push'
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "::error::AWS_ROLE_ARN is not configured for this account."
+            exit 1
+          fi
+
+      - name: AWS credentials (account OIDC role)
+        if: inputs.plan && github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
@@ -356,8 +366,11 @@ jobs:
       - name: terraform init
         id: init
         run: |
-          if [ "${{ inputs.deploy }}" = "true" ]; then terraform init -no-color
-          else terraform init -backend=false -no-color; fi
+          if [ "${{ inputs.plan }}" = "true" ] && [ "${{ github.event_name }}" = "push" ]; then
+            terraform init -no-color
+          else
+            terraform init -backend=false -no-color
+          fi
 
       - name: terraform validate
         id: validate
@@ -365,10 +378,11 @@ jobs:
 
       - name: terraform plan
         id: plan
-        if: inputs.deploy
+        if: inputs.plan && github.event_name == 'push'
         # Keep identity-provider credentials off third-party scan and reporting
         # actions; only Terraform needs them in order to write SSM SecureStrings.
         env:
+          TF_VAR_mssql_sa_password: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD }}
           TF_VAR_grafana_github_client_id: ${{ secrets.GRAFANA_GITHUB_CLIENT_ID }}
           TF_VAR_grafana_github_client_secret: ${{ secrets.GRAFANA_GITHUB_CLIENT_SECRET }}
           TF_VAR_sonarqube_github_client_id: ${{ secrets.SONARQUBE_GITHUB_CLIENT_ID }}
@@ -392,7 +406,7 @@ jobs:
 
       - name: Diff summary
         id: diff
-        if: inputs.deploy && steps.plan.outcome == 'success'
+        if: inputs.plan && github.event_name == 'push' && steps.plan.outcome == 'success'
         run: |
           python3 - <<'PY' | tee diff.md
           import json
@@ -430,7 +444,7 @@ jobs:
           FMT: ${{ steps.fmt.outcome }}
           INIT: ${{ steps.init.outcome }}
           VALIDATE: ${{ steps.validate.outcome }}
-          PLAN: ${{ steps.plan.outcome }}
+          PLAN: ${{ github.event_name == 'pull_request' && 'not run on PR (no AWS credentials)' || steps.plan.outcome }}
         with:
           script: |
             const fs = require("fs");
@@ -484,6 +498,7 @@ jobs:
       - run: terraform init -no-color
       - name: Plan with current state
         env:
+          TF_VAR_mssql_sa_password: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD }}
           TF_VAR_grafana_github_client_id: ${{ secrets.GRAFANA_GITHUB_CLIENT_ID }}
           TF_VAR_grafana_github_client_secret: ${{ secrets.GRAFANA_GITHUB_CLIENT_SECRET }}
           TF_VAR_sonarqube_github_client_id: ${{ secrets.SONARQUBE_GITHUB_CLIENT_ID }}

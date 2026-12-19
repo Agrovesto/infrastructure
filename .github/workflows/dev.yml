@@ -23,10 +23,11 @@ jobs:
     with:
       stack: dev
       environment: dev
+      plan: true
       sonar_properties: sonar-project-dev.properties
       #  Repository variable set by an operator after backup/restart checks.
       vault_oidc_restart_ack: ${{ vars.VAULT_OIDC_RESTART_ACK == 'true' }}
-    secrets: 
+    secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_DEV }}
       TF_VAR_MSSQL_SA_PASSWORD: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD_DEV }}
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

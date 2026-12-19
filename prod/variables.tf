@@ -84,7 +84,7 @@ variable "services" {
     memory            = number
     desired_count     = number
     subdomain         = string
-    health_check_path = optional(string, "/")
+    health_check_path = optional(string, "/health/ready")
     environment       = optional(map(string), {})
   }))
 

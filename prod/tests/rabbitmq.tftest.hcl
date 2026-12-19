@@ -1,6 +1,18 @@
 mock_provider "aws" {}
 mock_provider "random" {}
 
+# The KMS key ARN is computed by AWS. Pin it during plan so the broker
+# encryption contract can be asserted without applying infrastructure.
+override_resource {
+  target          = aws_kms_key.rabbitmq[0]
+  override_during = plan
+  values = {
+    arn                 = "arn:aws:kms:eu-west-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+    key_id              = "11111111-1111-1111-1111-111111111111"
+    enable_key_rotation = true
+  }
+}
+
 override_resource {
   target          = aws_security_group.rabbitmq_clients[0]
   override_during = plan
@@ -70,7 +82,7 @@ run "private_single_broker" {
   assert {
     condition = alltrue([
       for service_name in keys(var.services) : contains(
-        local.ecs_service_security_groups[service_name],
+        aws_ecs_service.services[service_name].network_configuration[0].security_groups,
         aws_security_group.rabbitmq_clients[0].id
       )
     ])
@@ -84,6 +96,15 @@ run "private_single_broker" {
     )
     error_message = "Bootstrap credentials require a strong generated password and recoverable secret storage."
   }
+
+  assert {
+    condition = (
+      aws_mq_broker.rabbitmq[0].encryption_options[0].use_aws_owned_key == false &&
+      aws_mq_broker.rabbitmq[0].encryption_options[0].kms_key_id == aws_kms_key.rabbitmq[0].arn &&
+      aws_kms_key.rabbitmq[0].enable_key_rotation
+    )
+    error_message = "RabbitMQ must use the dedicated customer-managed KMS key with automatic rotation."
+  }
 }
 
 run "disabled" {
@@ -96,8 +117,9 @@ run "disabled" {
   assert {
     condition = (
       length(aws_mq_broker.rabbitmq) == 0 &&
-      length(aws_security_group.rabbitmq_clients) == 0
+      length(aws_security_group.rabbitmq_clients) == 0 &&
+      length(aws_kms_key.rabbitmq) == 0
     )
-    error_message = "Disabled RabbitMQ must not create a broker or client security group."
+    error_message = "Disabled RabbitMQ must not create a broker, client security group, or dedicated KMS key."
   }
 }

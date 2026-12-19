@@ -37,7 +37,9 @@
 #  11. Retain Docker image cache
 #
 # IMPORTANT:
-# Application health failures are NON-FATAL by default.
+# Application health failures are FATAL by default. The traffic flip is blocked
+# unless every enabled candidate and edge health gate passes. Recovery overrides
+# must be explicit: CONTINUE_ON_HEALTH_FAILURE=true.
 #
 # Infrastructure failures remain FATAL:
 #   - invalid arguments/config
@@ -67,7 +69,7 @@ COMMIT_SHA=""
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-10}"
 KEEP_OLD="${KEEP_OLD:-false}"
 DRY_RUN=false
-CONTINUE_ON_HEALTH_FAILURE="${CONTINUE_ON_HEALTH_FAILURE:-true}"
+CONTINUE_ON_HEALTH_FAILURE="${CONTINUE_ON_HEALTH_FAILURE:-false}"
 CHECK_DOCKER_HEALTH="${CHECK_DOCKER_HEALTH:-true}"
 CHECK_CONTAINER_LOCAL="${CHECK_CONTAINER_LOCAL:-true}"
 CHECK_NGINX_NETWORK="${CHECK_NGINX_NETWORK:-true}"
@@ -119,7 +121,7 @@ Options:
       Show this help.
 
 Environment overrides:
-  CONTINUE_ON_HEALTH_FAILURE=true|false
+  CONTINUE_ON_HEALTH_FAILURE=false|true (default: false; true is an explicit bypass)
   CHECK_DOCKER_HEALTH=true|false
   CHECK_CONTAINER_LOCAL=true|false
   CHECK_NGINX_NETWORK=true|false
@@ -967,7 +969,7 @@ if [[ "$DOCKER_HEALTH_OK" != true ||
       "$HOST_HEALTH_OK" != true ||
       "$EDGE_OK" != true ]]; then
 
-  warn "deployment completed with one or more health warnings"
+  warn "deployment completed with health warnings under the explicit CONTINUE_ON_HEALTH_FAILURE override; do not promote until investigated"
 else
   ok "all health checks passed"
 fi

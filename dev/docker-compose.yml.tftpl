@@ -90,7 +90,7 @@ services:
       - path: /data/vault/services/${name}.env
         required: false
     environment:
-      Vault__SecretPath: "kv/${name}/staging/appsettings"
+      Vault__SecretPath: "${name}/staging/appsettings"
 %{ for k, v in api.env ~}
       ${k}: "${v}"
 %{ endfor ~}

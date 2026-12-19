@@ -26,6 +26,7 @@ jobs:
     with:
       stack: prod
       environment: production
+      plan: true
       sonar_properties: sonar-project-prod.properties
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_PROD }}
@@ -39,6 +40,7 @@ jobs:
     with:
       stack: monitoring
       workspace: monitoring
+      plan: true
       environment: production
       sonar_properties: sonar-project-monitoring.properties
     secrets:

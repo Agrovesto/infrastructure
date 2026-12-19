@@ -202,8 +202,18 @@ run "target_groups" {
   }
 
   assert {
-    condition     = one(aws_lb_target_group.services["wallet"].health_check).path == "/"
-    error_message = "Default health-check path is the service's health_check_path (/)."
+    condition     = one(aws_lb_target_group.services["wallet"].health_check).matcher == "200"
+    error_message = "Only an explicit HTTP 200 readiness response is healthy; redirects and other 3xx responses must not pass the production readiness gate."
+  }
+
+  assert {
+    condition     = one(aws_lb_target_group.services["wallet"].health_check).path == "/health/ready"
+    error_message = "Production readiness health checks use the shared /health/ready endpoint."
+  }
+
+  assert {
+    condition     = alltrue([for _, target_group in aws_lb_target_group.services : one(target_group.health_check).path == "/health/ready"])
+    error_message = "Every production API target group must use the shared readiness endpoint; root-path checks are not an application readiness contract."
   }
 
   assert {
