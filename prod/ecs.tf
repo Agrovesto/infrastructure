@@ -78,7 +78,9 @@ resource "aws_ecs_task_definition" "services" {
           { name = "VAULT_SECRET_PATH", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
           { name = "VAULT_AUTH_METHOD", value = "approle" },
           # .NET configuration mapping for { "Vault": { "SecretPath": "..." } }.
-          { name = "Vault__SecretPath", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") }
+          { name = "Vault__SecretPath", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
+          # Onboarding resolves this combined mount/path value before the split fields.
+          { name = "Vault__Path", value = local.vault_service_paths[each.key] }
         ] : [],
         # OpenTelemetry, sent to Alloy in the monitoring stack's edge task and
         # fanned out to Tempo (traces), Prometheus (metrics) and Loki (logs).
