@@ -58,6 +58,18 @@ Moneval as a different service identity between the app and infrastructure.
   kv/<service>/prod/appsettings. Do not flatten nested .NET configuration
   sections (for example Jwt:Key, Jwt:Issuer, Jwt:Audience).
 
+### Moneval AppRole credential-format exception
+
+The Moneval `VaultOptions` source on the `devops` branch documents
+`VAULT_ROLE_ID` and `VAULT_SECRET_ID` as Base64-encoded UTF-8 values. The
+infrastructure AppRole bootstrap currently stores the raw Vault-issued values
+in Secrets Manager and injects them unchanged. This differs from the Wallet,
+Onboarding and Input raw AppRole contract. Do not enable Moneval's Vault mode
+until this credential encoding is standardized and tested end to end; do not
+silently Base64-encode the shared secret fields because that would break the
+other APIs. The required resolution is a service-specific encoded projection
+or an application-side change to accept the standard raw AppRole values.
+
 ## Database and network contract
 
 Each API receives only its own database identity and must use the private SQL
