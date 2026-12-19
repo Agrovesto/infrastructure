@@ -43,6 +43,7 @@ jobs:
     with:
       stack: prod
       environment: production
+      plan: true
       deploy: false
       sonar_properties: sonar-project-prod.properties
     secrets:
@@ -59,6 +60,7 @@ jobs:
       stack: monitoring
       workspace: monitoring
       environment: production
+      plan: true
       deploy: false
       sonar_properties: sonar-project-monitoring.properties
     secrets:
