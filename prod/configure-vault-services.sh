@@ -182,6 +182,13 @@ POLICY
   role_id="$(vault read -field=role_id "auth/approle/role/$role/role-id")"
   [[ "$role_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid RoleID for $service"
 
+  # M&E's runtime decoder requires Base64-encoded UTF-8 AppRole credentials.
+  # Store the encoded form only for that service; all other APIs use raw IDs.
+  stored_role_id="$role_id"
+  if [[ "$service" == "moneval" ]]; then
+    stored_role_id="$(printf '%s' "$role_id" | base64 | tr -d '\n')"
+  fi
+
   aws_error_tmp="$(mktemp)"
   if existing_json="$(aws secretsmanager get-secret-value \
     --secret-id "$secret_arn" --query SecretString --output text 2>"$aws_error_tmp")"; then
@@ -208,7 +215,7 @@ POLICY
   fi
 
   if [[ -n "$existing_secret_id" && -z "$old_accessor" ]]; then
-    if [[ "$existing_role_id" != "$role_id" ]] || should_rotate "$service"; then
+    if [[ "$existing_role_id" != "$stored_role_id" ]] || should_rotate "$service"; then
       fail "$service has an old SecretID without a saved accessor; revoke it manually before rotating"
     fi
     printf 'WARNING: %s has no saved SecretID accessor; future rotation will need manual revocation.\n' "$service" >&2
@@ -217,7 +224,7 @@ POLICY
   secret_id=""
   new_accessor=""
   generated_new=false
-  if [[ -n "$existing_role_id" && -n "$existing_secret_id" && "$existing_role_id" == "$role_id" ]] && ! should_rotate "$service"; then
+  if [[ -n "$existing_role_id" && -n "$existing_secret_id" && "$existing_role_id" == "$stored_role_id" ]] && ! should_rotate "$service"; then
     secret_id="$existing_secret_id"
     new_accessor="$old_accessor"
   else
@@ -225,6 +232,9 @@ POLICY
     secret_id="$(printf '%s' "$secret_json" | read_secret_field secret_id)"
     new_accessor="$(printf '%s' "$secret_json" | read_secret_field secret_id_accessor)"
     unset secret_json
+    if [[ "$service" == "moneval" ]]; then
+      secret_id="$(printf '%s' "$secret_id" | base64 | tr -d '\n')"
+    fi
     generated_new=true
   fi
   [[ "$secret_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid SecretID for $service"
@@ -233,7 +243,7 @@ POLICY
     secret_tmp="$(mktemp)"
     chmod 0600 "$secret_tmp"
     printf '{"role_id":"%s","secret_id":"%s","secret_id_accessor":"%s"}\n' \
-      "$role_id" "$secret_id" "$new_accessor" >"$secret_tmp"
+      "$stored_role_id" "$secret_id" "$new_accessor" >"$secret_tmp"
     if ! aws secretsmanager put-secret-value \
       --secret-id "$secret_arn" --secret-string "file://$secret_tmp" >/dev/null; then
       if [[ -n "$new_accessor" ]]; then
