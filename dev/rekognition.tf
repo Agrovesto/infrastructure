@@ -21,6 +21,15 @@
 locals {
   rekognition_name   = "${local.name}-rekognition"
   rekognition_bucket = "${local.name}-rekognition-${data.aws_caller_identity.current.account_id}"
+
+  # The API readiness check inspects this topic and the outbox worker publishes
+  # its completion events here. Keep both actions scoped to this one topic.
+  rekognition_video_outbox_topic_statement = {
+    Sid      = "RekognitionVideoOutboxTopic"
+    Effect   = "Allow"
+    Action   = ["sns:GetTopicAttributes", "sns:Publish"]
+    Resource = aws_sns_topic.rekognition_video.arn
+  }
 }
 
 # --- Face collections ---------------------------------------------------------
@@ -350,7 +359,8 @@ resource "aws_iam_role_policy" "app_rekognition" {
         Effect   = "Allow"
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"]
         Resource = aws_sqs_queue.rekognition_video.arn
-      }
+      },
+      local.rekognition_video_outbox_topic_statement
     ]
   })
 }

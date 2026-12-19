@@ -4,7 +4,15 @@
 # dependencies between these pieces)
 # =============================================================================
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  override_resource {
+    target = aws_sns_topic.rekognition_video
+    values = {
+      arn = "arn:aws:sns:eu-west-1:123456789012:agrovesto-dev-rekognition-video"
+    }
+    override_during = plan
+  }
+}
 
 override_data {
   target = data.aws_availability_zones.available
@@ -631,6 +639,14 @@ run "rekognition" {
   assert {
     condition     = aws_iam_role_policy.app_rekognition != null && aws_iam_role_policy.app_rekognition.name == "${local.name}-app-rekognition"
     error_message = "The application role gets the Rekognition policy, with a fixed name (a missing name = line makes AWS generate one and replace it every deploy)."
+  }
+
+  assert {
+    condition = (
+      local.rekognition_video_outbox_topic_statement.Action == ["sns:GetTopicAttributes", "sns:Publish"] &&
+      local.rekognition_video_outbox_topic_statement.Resource == aws_sns_topic.rekognition_video.arn
+    )
+    error_message = "The EC2 app role can inspect and publish only to the Rekognition video outbox topic."
   }
 }
 
