@@ -202,8 +202,13 @@ run "target_groups" {
   }
 
   assert {
+    condition     = one(aws_lb_target_group.services["wallet"].health_check).matcher == "200"
+    error_message = "Only an explicit HTTP 200 readiness response is healthy; redirects and other 3xx responses must not pass the production readiness gate."
+  }
+
+  assert {
     condition     = one(aws_lb_target_group.services["wallet"].health_check).path == "/health/ready"
-    error_message = "Default health-check path is the service's health_check_path (/)."
+    error_message = "Production readiness health checks use the shared /health/ready endpoint."
   }
 
   assert {
