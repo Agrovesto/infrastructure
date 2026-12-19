@@ -492,13 +492,14 @@ locals {
   vault_path_environment = "staging"
   vault_service_env_dir  = "/data/vault/services"
   vault_service_names    = sort(keys(var.apis))
-  # Keep the infrastructure's service keys separate from the logical paths
-  # used by each API. Wallet shares the Nomaos settings document; Input keeps
-  # its historical "input-financing" service name and singular "appsetting".
+  # Keep infrastructure service keys separate from the logical Vault paths.
+  # Wallet and AGX use their own namespaces; Input retains its legacy service
+  # name and singular "appsetting" suffix.
   vault_service_secret_paths = {
     for service in local.vault_service_names :
     service => lookup({
-      wallet = "nomaos/${local.vault_path_environment}/appsettings"
+      wallet = "wallet/${local.vault_path_environment}/appsettings"
+      agx    = "agx/${local.vault_path_environment}/appsettings"
       input  = "input-financing/${local.vault_path_environment}/appsetting"
     }, service, "${service}/${local.vault_path_environment}/appsettings")
   }
