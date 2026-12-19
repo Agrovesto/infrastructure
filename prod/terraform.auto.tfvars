@@ -214,7 +214,6 @@ db_size_alarm_enabled = false
 #   # pipeline flips the active slot behind it, and its health checks use this
 #   # name. No separate deployment records like the old dev-api-test.
 #   "dev-service-api"         = "<dev EC2 Elastic IP>"
-#   "dev-agx-api"             = "<dev EC2 Elastic IP>"
 #   # dev-vault is already pointed manually; keep dev-mode Vault tunnel-only.
 #   # Once persistent Vault + OIDC is migrated, manage DNS deliberately here if desired.
 #   # The dev logging stack's Grafana (nginx vhost on the dev host). Without this
@@ -231,8 +230,6 @@ db_size_alarm_enabled = false
 #   "sonar"                    = "<dev EC2 Elastic IP>"
 # }
 # extra_cname_records = {
-#   # Once the agx frontend has a real build and publish_dns=true in dev:
-#   # "dev-agx" = "dev.<agx Amplify default domain>"
 #   "landing.dev"    = "dev.<landing Amplify default domain>"
 #   "onboarding.dev" = "dev.<onboarding Amplify default domain>"
 # }
