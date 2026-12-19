@@ -83,8 +83,9 @@ data "aws_iam_policy_document" "plan_assume" {
 }
 
 # ReadOnlyAccess supplies Describe/List/Get APIs used to refresh resources.
-# These guardrails prevent PR plans from reading application secrets or
-# arbitrary S3 data/backups. Only state and non-secret config objects are read.
+# These guardrails block direct secret-value/log reads and arbitrary S3 data.
+# Note: Terraform state itself can contain sensitive values. Only trusted PR
+# contributors should be allowed to trigger a remote plan against this state.
 data "aws_iam_policy_document" "plan_state" {
   statement {
     sid       = "ReadTerraformStateBucket"
@@ -119,6 +120,20 @@ data "aws_iam_policy_document" "plan_state" {
     resources = ["*"]
   }
 
+  statement {
+    sid    = "DenyOperationalLogContentReads"
+    effect = "Deny"
+    actions = [
+      "logs:GetLogEvents",
+      "logs:FilterLogEvents",
+      "logs:StartQuery",
+      "logs:GetQueryResults",
+      "logs:GetLogRecord",
+      "rds:DownloadDBLogFilePortion",
+      "rds:DownloadCompleteDBLogFile"
+    ]
+    resources = ["*"]
+  }
   statement {
     sid     = "DenyUnapprovedS3ObjectReads"
     effect  = "Deny"
