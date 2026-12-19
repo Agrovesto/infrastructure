@@ -1,0 +1,51 @@
+# Validation-only pipeline for changes targeting the devops integration branch.
+# This runs all Terraform stacks without AWS credentials or infrastructure changes.
+name: "Terraform (devops validation)"
+
+on:
+  pull_request:
+    branches: [devops]
+  push:
+    branches: [devops]
+  workflow_dispatch:
+
+concurrency:
+  group: terraform-devops-validation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dev:
+    name: Dev stack validation
+    uses: ./.github/workflows/terraform-pipeline.yml
+    with:
+      stack: dev
+      environment: dev
+      deploy: false
+      sonar_properties: sonar-project-dev.properties
+    secrets: inherit
+
+  prod:
+    name: Production stack validation
+    uses: ./.github/workflows/terraform-pipeline.yml
+    with:
+      stack: prod
+      environment: production
+      deploy: false
+      sonar_properties: sonar-project-prod.properties
+    secrets: inherit
+
+  monitoring:
+    name: Monitoring stack validation
+    needs: [prod]
+    uses: ./.github/workflows/terraform-pipeline.yml
+    with:
+      stack: monitoring
+      workspace: monitoring
+      environment: production
+      deploy: false
+      sonar_properties: sonar-project-monitoring.properties
+    secrets: inherit
