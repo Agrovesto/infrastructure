@@ -285,7 +285,7 @@ resource "aws_ecs_service" "vault" {
   }
 
   load_balancer {
-    target_group_arn = var.vault_compute == "ec2" ? aws_lb_target_group.vault_ec2[0].arn : aws_lb_target_group.vault[0].arn
+    target_group_arn = aws_lb_target_group.vault[0].arn
     container_name   = "vault"
     container_port   = var.vault_port
   }
@@ -322,7 +322,6 @@ resource "aws_lb_target_group" "vault" {
   tags = merge(local.tags, { Service = "vault" })
 }
 
-resource "aws_lb_listener_rule" "vault" { 
 # -- Private EC2 Vault host -------------------------------------------------------
 # EFS is mounted during cloud-init, but the Vault service stays disabled so the
 # current Fargate process remains the only Raft writer until the cutover window.
@@ -402,9 +401,11 @@ resource "aws_lb_target_group_attachment" "vault_ec2" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 10 # service rules use priorities 1..N, Vault stays well clear
 
+resource "aws_lb_listener_rule" "vault" { 
+
   action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.vault[0].arn
+    target_group_arn = var.vault_compute == "ec2" ? aws_lb_target_group.vault_ec2[0].arn : aws_lb_target_group.vault[0].arn
   }
 
   condition {

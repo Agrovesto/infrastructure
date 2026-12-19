@@ -174,9 +174,9 @@ run "service_port_rules_without_vault" {
 
   assert {
     condition = toset(keys(aws_security_group_rule.ecs_from_alb)) == toset([
-      "5001", "5002", "5003", "5004", "5005"
+      "5001", "5002", "5003", "5004", "5005", "5006"
     ])
-    error_message = "Vault's 8200 must drop out of the port rules when enable_vault = false."
+    error_message = "All six API ports must remain when Vault is disabled."
   }
 }
 
