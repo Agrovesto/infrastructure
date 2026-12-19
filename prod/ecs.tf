@@ -37,7 +37,7 @@ resource "aws_ecs_task_definition" "services" {
   cpu                      = each.value.cpu
   memory                   = each.value.memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = aws_iam_role.ecs_task_by_service[each.key].arn
 
   # Graviton (ARM64): ~20% cheaper than x86 Fargate. Images must be built for
   # linux/arm64 — see var.ecs_cpu_architecture.
@@ -75,14 +75,28 @@ resource "aws_ecs_task_definition" "services" {
           { name = "Vault__Address", value = "https://${var.vault_subdomain}.${var.domain_name}" },
           { name = "Vault__Uri", value = "https://${var.vault_subdomain}.${var.domain_name}" }
         ] : [],
-        var.vault_secrets_enabled ? [
-          { name = "VAULT_KV_MOUNT", value = local.vault_kv_mount },
-          { name = "VAULT_SECRET_PATH", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
-          { name = "VAULT_AUTH_METHOD", value = "approle" },
-          { name = "Vault__MountPoint", value = local.vault_kv_mount },
-          { name = "Vault__SecretPath", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
-          { name = "Vault__Path", value = local.vault_service_paths[each.key] }
-        ] : [],
+        var.vault_secrets_enabled ? concat(
+          [
+            { name = "VAULT_KV_MOUNT", value = local.vault_kv_mount },
+            { name = "VAULT_SECRET_PATH", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
+            { name = "VAULT_AUTH_METHOD", value = var.vault_auth_method },
+            { name = "VAULT_ENABLED", value = "true" },
+            { name = "Vault__Enabled", value = "true" },
+            { name = "Vault__AuthMethod", value = var.vault_auth_method },
+            { name = "Vault__MountPoint", value = local.vault_kv_mount },
+            { name = "Vault__SecretPath", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
+            { name = "Vault__Path", value = local.vault_service_paths[each.key] }
+          ],
+          var.vault_auth_method == "aws" ? [
+            { name = "VAULT_AWS_ROLE", value = each.key },
+            { name = "VAULT_AWS_REGION", value = var.aws_region },
+            { name = "VAULT_AWS_IAM_SERVER_ID", value = var.vault_aws_iam_server_id },
+            { name = "AWS_REGION", value = var.aws_region },
+            { name = "Vault__AwsRole", value = each.key },
+            { name = "Vault__AwsRegion", value = var.aws_region },
+            { name = "Vault__AwsIamServerId", value = var.vault_aws_iam_server_id }
+          ] : []
+        ) : [],
         # OpenTelemetry, sent to Alloy in the monitoring stack's edge task and
         # fanned out to Tempo (traces), Prometheus (metrics) and Loki (logs).
         # Everything but the service name is shared, so it lives in
@@ -101,30 +115,34 @@ resource "aws_ecs_task_definition" "services" {
         ) : []
       )
 
-      # Bootstrap mode injects the RDS master fields. Once the per-service KV
-      # payloads and AppRole credentials are ready, vault_secrets_enabled swaps
-      # these for only that API's AppRole credentials from Secrets Manager.
-      secrets = var.vault_secrets_enabled && var.enable_vault ? [
-        {
-          name      = "VAULT_ROLE_ID"
-          valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:role_id::"
-        },
-        {
-          name      = "VAULT_SECRET_ID"
-          valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:secret_id::"
-        },
-        {
-          name      = "Vault__RoleId"
-          valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:role_id::"
-        },
-        {
-          name      = "Vault__SecretId"
-          valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:secret_id::"
-        }
-        ] : [
-        { name = "DB_USER", valueFrom = "${local.mssql_master_secret_arn}:username::" },
-        { name = "DB_PASSWORD", valueFrom = "${local.mssql_master_secret_arn}:password::" }
-      ]
+      # AppRole mode injects this API's RoleID/SecretID. AWS IAM mode uses
+      # the task role and deliberately injects no Vault bootstrap credentials.
+      # With Vault secrets disabled, bootstrap DB credentials still come from
+      # the RDS master secret in Secrets Manager.
+      secrets = (
+        var.vault_secrets_enabled && var.enable_vault && var.vault_auth_method == "approle" ? [
+          {
+            name      = "VAULT_ROLE_ID"
+            valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:role_id::"
+          },
+          {
+            name      = "VAULT_SECRET_ID"
+            valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:secret_id::"
+          },
+          {
+            name      = "Vault__RoleId"
+            valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:role_id::"
+          },
+          {
+            name      = "Vault__SecretId"
+            valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:secret_id::"
+          }
+        ] :
+        var.vault_secrets_enabled && var.enable_vault && var.vault_auth_method == "aws" ? [] : [
+          { name = "DB_USER", valueFrom = "${local.mssql_master_secret_arn}:username::" },
+          { name = "DB_PASSWORD", valueFrom = "${local.mssql_master_secret_arn}:password::" }
+        ]
+      )
 
       # API logs use the in-VPC OTLP receiver on Alloy and are forwarded to Loki.
       # These app containers deliberately have no awslogs logConfiguration.

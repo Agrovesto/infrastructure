@@ -110,6 +110,19 @@ data "aws_iam_policy_document" "vault_task" {
     actions   = ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"]
     resources = [aws_kms_key.vault.arn]
   }
+
+  # AWS IAM auth resolves each caller's ECS task role to its stable IAM unique ID.
+  statement {
+    sid       = "ResolveApiTaskRoleIdentities"
+    actions   = ["iam:GetRole"]
+    resources = [for role in values(aws_iam_role.ecs_task_by_service) : role.arn]
+  }
+
+  statement {
+    sid       = "ValidateAwsIamCaller"
+    actions   = ["sts:GetCallerIdentity"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role" "vault_task" {

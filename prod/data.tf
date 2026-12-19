@@ -40,7 +40,7 @@ data "aws_iam_policy_document" "ecs_execution_secrets" {
     # placeholder keeps the policy valid in a plan (and in mock tests).
     resources = concat(
       [local.mssql_master_secret_arn != "" ? local.mssql_master_secret_arn : "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:rds!db-*"],
-      var.vault_secrets_enabled ? [for secret in aws_secretsmanager_secret.vault_service_credentials : secret.arn] : []
+      var.vault_secrets_enabled && var.vault_auth_method == "approle" ? [for secret in aws_secretsmanager_secret.vault_service_credentials : secret.arn] : []
     )
   }
 

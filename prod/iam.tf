@@ -25,11 +25,22 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
 # Injecting the same master secret into every service would defeat secret
 # isolation; instead grant each task role read access so a later per-service
 # secret can be swapped in without an IAM change.
+# Retained for the scheduled DB-init/size-check tasks. Application tasks use
+# one IAM role per API below so Vault can bind AWS IAM identities individually.
 resource "aws_iam_role" "ecs_task" {
   name               = "${local.name}-ecs-task-role"
   assume_role_policy = can(jsondecode(data.aws_iam_policy_document.ecs_execution_assume.json)) ? data.aws_iam_policy_document.ecs_execution_assume.json : "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
 
-  tags = local.tags
+  tags = merge(local.tags, { Purpose = "legacy-db-jobs" })
+}
+
+resource "aws_iam_role" "ecs_task_by_service" {
+  for_each = var.services
+
+  name               = "${local.name}-${each.key}-ecs-task-role"
+  assume_role_policy = can(jsondecode(data.aws_iam_policy_document.ecs_execution_assume.json)) ? data.aws_iam_policy_document.ecs_execution_assume.json : "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+
+  tags = merge(local.tags, { Service = each.key, Purpose = "api-task" })
 }
 
 # Enhanced monitoring for the RDS instance.

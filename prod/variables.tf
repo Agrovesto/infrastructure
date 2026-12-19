@@ -451,9 +451,37 @@ variable "enable_vault" {
 }
 
 variable "vault_secrets_enabled" {
-  description = "true: services read DB creds from their per-service Vault KV path, authenticating with AppRole credentials from AWS Secrets Manager. Enable only after Vault is initialized, paths are populated, and credentials are provisioned."
+  description = "true: APIs read application/database settings from their per-service Vault KV path. Enable only after Vault is initialized and each service payload is populated."
   type        = bool
   default     = false
+}
+
+variable "vault_auth_method" {
+  description = "Vault authentication for Production API tasks. Keep approle until the AWS auth mount and per-service bindings are configured and verified."
+  type        = string
+  default     = "approle"
+
+  validation {
+    condition     = contains(["approle", "aws"], var.vault_auth_method)
+    error_message = "vault_auth_method must be either approle or aws."
+  }
+}
+
+variable "vault_aws_auth_mount" {
+  description = "Vault auth mount for AWS IAM authentication."
+  type        = string
+  default     = "aws"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]+$", var.vault_aws_auth_mount))
+    error_message = "vault_aws_auth_mount must be a single path segment."
+  }
+}
+
+variable "vault_aws_iam_server_id" {
+  description = "Anti-replay value configured on the Vault AWS auth mount and sent in x-vault-aws-iam-server-id."
+  type        = string
+  default     = "agrovesto-prod-vault"
 }
 
 variable "vault_image" {

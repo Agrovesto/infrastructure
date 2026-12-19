@@ -49,6 +49,9 @@ output "vault_service_access" {
     mount                 = local.vault_kv_mount
     path_environment      = local.vault_path_environment
     vault_secrets_enabled = var.vault_secrets_enabled
+    vault_auth_method     = var.vault_auth_method
+    aws_auth_mount        = var.vault_aws_auth_mount
+    aws_iam_server_id     = var.vault_aws_iam_server_id
     cluster               = aws_ecs_cluster.main.name
     services = {
       for service, secret in aws_secretsmanager_secret.vault_service_credentials :
@@ -56,6 +59,8 @@ output "vault_service_access" {
         secret_path            = local.vault_service_paths[service]
         policy                 = "prod-${service}-read"
         approle                = "prod-${service}"
+        aws_auth_role          = service
+        task_role_arn          = aws_iam_role.ecs_task_by_service[service].arn
         credentials_secret_arn = secret.arn
         ecs_service            = aws_ecs_service.services[service].name
       }

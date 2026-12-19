@@ -54,16 +54,41 @@ valid for one year (`8760h`), so schedule rotation before expiry.
 
 When `vault_secrets_enabled = true`, ECS sets `Vault__SecretPath` to the path
 inside the `kv` mount and `Vault__Path` to the combined `kv/<secret-path>` value
-for the Onboarding `Vault:Path` contract. The tasks also receive
-`Vault__MountPoint=kv`, `Vault__Address`, `Vault__Uri`, and the compatible
-`VAULT_*` variables. ECS injects that service's RoleID and SecretID from its own
-Secrets Manager secret under both the legacy `VAULT_ROLE_ID` / `VAULT_SECRET_ID`
-names and the standard .NET `Vault__RoleId` / `Vault__SecretId` names. M&E's
-RoleID and SecretID values are Base64-encoded in Secrets Manager because its
-application decodes them at startup; the other API credentials remain raw.
-Terraform stores only the secret container metadata/ARN and never its
-SecretString value. Unlike Dev EC2, Prod Fargate does not use host-side `.env`
-files.
+for the Onboarding `Vault:Path` contract. Tasks receive `Vault__MountPoint=kv`,
+`Vault__Address`, `Vault__Uri` and the compatible `VAULT_*` variables.
+
+The default `vault_auth_method = "approle"` preserves the existing flow:
+ECS injects the service's RoleID and SecretID from its dedicated Secrets Manager
+bundle under both `VAULT_ROLE_ID` / `VAULT_SECRET_ID` and the .NET
+`Vault__RoleId` / `Vault__SecretId` names. M&E's AppRole values remain
+Base64-encoded because its application decodes them at startup; the other API
+credentials remain raw.
+
+An opt-in `vault_auth_method = "aws"` mode is prepared alongside AppRole.
+Each API has a dedicated ECS task role. Terraform injects `VAULT_AUTH_METHOD=aws`,
+the matching `VAULT_AWS_ROLE`, region and `VAULT_AWS_IAM_SERVER_ID` (and the
+equivalent .NET `Vault__*` values). The application signs an STS
+`GetCallerIdentity` request with its short-lived ECS task-role credentials and
+logs in through Vault's AWS auth method. In this mode ECS injects neither
+AppRole RoleID/SecretID nor the RDS master DB fields; application settings,
+including connection strings, must already exist at that service's KV path.
+
+**Do not switch `vault_auth_method` to `aws` until the application PRs are
+merged/deployed, the Vault AWS auth mount is configured, and all six role
+bindings have been created and tested.** With the infrastructure applied and
+`vault_auth_method=approle`, run `bash prod/configure-vault-aws-iam.sh` from
+the repository root after authenticating the Vault CLI as an administrator.
+That script is idempotent and binds each role only to its corresponding ECS
+task-role ARN and existing read-only KV policy. It does not create secret
+payloads or remove AppRole credentials.
+
+Keep `configure-vault-services.sh`, its AppRole policies and Secrets Manager
+bundles during the migration window. They are the rollback path; remove them
+only after the IAM mode has been deployed, observed and tested successfully.
+The RDS master credential in Secrets Manager remains for DB initialization and
+the non-Vault bootstrap mode. Production Fargate does not use host-side `.env`
+files. Dev stays on AppRole until each container can receive a distinct AWS
+identity (the current shared EC2 instance profile cannot distinguish services).
 
 ## Provision access and credentials
 
