@@ -71,15 +71,16 @@ resource "aws_ecs_task_definition" "services" {
         # Services always know where Vault lives once it exists; they only
         # *need* it after var.vault_secrets_enabled flips the creds source.
         var.enable_vault ? [
-          { name = "VAULT_ADDR", value = "https://${var.vault_subdomain}.${var.domain_name}" }
+          { name = "VAULT_ADDR", value = "https://${var.vault_subdomain}.${var.domain_name}" },
+          { name = "Vault__Address", value = "https://${var.vault_subdomain}.${var.domain_name}" },
+          { name = "Vault__Uri", value = "https://${var.vault_subdomain}.${var.domain_name}" }
         ] : [],
         var.vault_secrets_enabled ? [
           { name = "VAULT_KV_MOUNT", value = local.vault_kv_mount },
           { name = "VAULT_SECRET_PATH", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
           { name = "VAULT_AUTH_METHOD", value = "approle" },
-          # .NET configuration mapping for { "Vault": { "SecretPath": "..." } }.
+          { name = "Vault__MountPoint", value = local.vault_kv_mount },
           { name = "Vault__SecretPath", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
-          # Onboarding resolves this combined mount/path value before the split fields.
           { name = "Vault__Path", value = local.vault_service_paths[each.key] }
         ] : [],
         # OpenTelemetry, sent to Alloy in the monitoring stack's edge task and
@@ -110,6 +111,14 @@ resource "aws_ecs_task_definition" "services" {
         },
         {
           name      = "VAULT_SECRET_ID"
+          valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:secret_id::"
+        },
+        {
+          name      = "Vault__RoleId"
+          valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:role_id::"
+        },
+        {
+          name      = "Vault__SecretId"
           valueFrom = "${aws_secretsmanager_secret.vault_service_credentials[each.key].arn}:secret_id::"
         }
         ] : [
