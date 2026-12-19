@@ -5,7 +5,12 @@ name: "Terraform (prod + monitoring)"
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
+    paths:
+      - "prod/**"
+      - "monitoring/**"
+      - ".github/workflows/prod.yml"
+      - ".github/workflows/terraform-pipeline.yml"
   push:
     branches: [main]
   workflow_dispatch:
