@@ -45,6 +45,7 @@ jobs:
       environment: production
       sonar_properties: sonar-project-monitoring.properties
     secrets:
+      AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN_PROD }}
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_PROD }}
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
