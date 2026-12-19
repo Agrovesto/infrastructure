@@ -237,7 +237,11 @@ POLICY
     fi
     generated_new=true
   fi
-  [[ "$secret_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid SecretID for $service"
+  if [[ "$service" == "moneval" ]]; then
+    [[ "$secret_id" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || fail "M&E SecretID is not valid Base64"
+  else
+    [[ "$secret_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid SecretID for $service"
+  fi
 
   if [[ "$generated_new" == true ]]; then
     secret_tmp="$(mktemp)"
