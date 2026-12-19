@@ -5,7 +5,7 @@ Comprehensive technical documentation for the Agrovesto AWS infrastructure. This
 ## 📌 Project Overview
 
 Agrovesto infrastructure is split into three primary logical blocks:
-- **Dev (`dev/`)**: A cost-efficient single-EC2 environment running Docker Compose for 6 APIs, SQL Server, Redis, SonarQube, Vault, and a local observability stack.
+- **Dev (`dev/`)**: A cost-efficient single-EC2 environment running Docker Compose for 7 APIs, SQL Server, Redis, SonarQube, Vault, and a local observability stack.
 - **Prod (`prod/`)**: A production-grade ECS Fargate environment with RDS SQL Server, HashiCorp Vault, and authoritative DNS. Services export OpenTelemetry traces and metrics to the monitoring stack.
 - **Monitoring (`monitoring/`)**: An open-source observability stack (Prometheus, Loki, Tempo, Grafana) running in the Prod account to monitor production services without AWS-native costs.
 
@@ -42,8 +42,8 @@ Agrovesto infrastructure is split into three primary logical blocks:
 ### 🛠 Component Details
 
 #### 1. Compute
-- **Dev**: Runs on a single `t3.large` instance. Services are containerized via Docker Compose: nginx, 6 APIs, SQL Server, **Redis**, **SonarQube**, Vault and 8 observability containers. The host is managed by a start/stop scheduler (08:00-20:00 Africa/Lagos) to save cost.
-- **Prod**: 5 ECS Fargate services (ASPNETCORE APIs) running on Graviton (ARM64) for better price-performance. Scaling is managed via Application Auto Scaling (min 1, max 4).
+- **Dev**: Runs on a single `t3.large` instance. Services are containerized via Docker Compose: nginx, 7 APIs, SQL Server, **Redis**, **SonarQube**, Vault and 8 observability containers. The host is managed by a start/stop scheduler (08:00-20:00 Africa/Lagos) to save cost.
+- **Prod**: 6 ECS Fargate services (ASPNETCORE APIs) running on Graviton (ARM64) for better price-performance. Scaling is managed via Application Auto Scaling (min 1, max 4).
 - **Monitoring**: 5 always-on Fargate tasks (Prometheus, Loki, Tempo, Grafana, Edge) plus several scheduled batch jobs.
 
 #### 2. Databases (SQL Server)
@@ -62,8 +62,8 @@ Agrovesto infrastructure is split into three primary logical blocks:
 #### 4. Secrets (HashiCorp Vault)
 - Both environments use HashiCorp Vault.
 - **Dev**: After the instance rebuild, the checked-in configuration opts into a fresh Vault with a protected, encrypted dedicated EBS volume, KMS auto-unseal configuration and daily crash-consistent snapshots. Terraform/SSM prepares the host but never initializes Vault or captures recovery keys. Apply and verify before initializing; see the [fresh setup and recovery runbook](docs/vault-fresh-setup.md). Existing root-disk installations must not enable this as a migration.
-- **Dev API access**: Each API gets its own read-only KV v2 policy and AppRole. Paths match the application contracts: `kv/onboarding/staging/appsettings`, `kv/input-financing/staging/appsetting`, `kv/nomaos/staging/appsettings` (Nomaos + Wallet), `kv/moneval/staging/appsettings`, and `kv/serviceprovider/staging/appsettings`. Actual payloads are operator-provided. M&E AppRole values are Base64-encoded at the environment boundary because its code explicitly decodes them. See [Dev Vault service secrets](docs/vault-service-secrets.md).
-- **Prod**: Fargate-based Vault with Raft storage on EFS and AWS KMS auto-unseal. The five ECS APIs use code-aligned KV paths: `kv/onboarding/prod/appsettings`, `kv/input-financing/prod/appsetting`, `kv/nomaos/prod/appsettings` (Wallet), `kv/moneval/prod/appsettings`, and `kv/serviceprovider/prod/appsettings`. Each API has an isolated AppRole and Secrets Manager credential bundle. See [Prod ECS Vault service access](docs/prod-vault-service-secrets.md).
+- **Dev API access**: Each API gets its own read-only KV v2 policy and AppRole. Paths match the application contracts: `kv/onboarding/staging/appsettings`, `kv/input-financing/staging/appsetting`, `kv/wallet/staging/appsettings` (Wallet), `kv/nomaos/staging/appsettings` (Nomaos), and `kv/agx/staging/appsettings` (AGX), `kv/moneval/staging/appsettings`, and `kv/serviceprovider/staging/appsettings`. Actual payloads are operator-provided. M&E AppRole values are Base64-encoded at the environment boundary because its code explicitly decodes them. See [Dev Vault service secrets](docs/vault-service-secrets.md).
+- **Prod**: Fargate-based Vault with Raft storage on EFS and AWS KMS auto-unseal. The six ECS APIs use code-aligned KV paths: `kv/onboarding/prod/appsettings`, `kv/input-financing/prod/appsetting`, `kv/wallet/prod/appsettings` (Wallet) and `kv/agx/prod/appsettings` (AGX), `kv/moneval/prod/appsettings`, and `kv/serviceprovider/prod/appsettings`. Each API has an isolated AppRole and Secrets Manager credential bundle. See [Prod ECS Vault service access](docs/prod-vault-service-secrets.md).
 - **Migration**: Prod tasks remain on Secrets Manager bootstrap DB credentials until Vault is initialized, each AppRole credential is provisioned, every KV path is populated, and `vault_secrets_enabled = true` is applied.
 
 #### 5. Networking & DNS
