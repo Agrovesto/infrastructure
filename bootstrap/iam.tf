@@ -14,7 +14,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 resource "aws_iam_role" "deploy" {
   name               = var.deploy_role_name
-  description        = "Assumed by GitHub Actions (oidc/token.actions.githubusercontent.com) to terraform plan/apply the ${local.name} stack"
+  description        = "Assumed by GitHub Actions (oidc/token.actions.githubusercontent.com) to apply the ${local.name} stack after a read-only plan"
   assume_role_policy = data.aws_iam_policy_document.deploy_assume.json
 
   max_session_duration = 3600
