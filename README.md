@@ -5,7 +5,7 @@ Comprehensive technical documentation for the Agrovesto AWS infrastructure. This
 ## 📌 Project Overview
 
 Agrovesto infrastructure is split into three primary logical blocks:
-- **Dev (`dev/`)**: A cost-efficient single-EC2 environment running Docker Compose for 7 APIs, SQL Server, Redis, SonarQube, Vault, and a local observability stack.
+- **Dev (`dev/`)**: A cost-efficient single-EC2 environment running Docker Compose for 6 APIs, SQL Server, Redis, SonarQube, Vault, and a local observability stack.
 - **Prod (`prod/`)**: A production-grade ECS Fargate environment with RDS SQL Server, HashiCorp Vault, and authoritative DNS. Services export OpenTelemetry traces and metrics to the monitoring stack.
 - **Monitoring (`monitoring/`)**: An open-source observability stack (Prometheus, Loki, Tempo, Grafana) running in the Prod account to monitor production services without AWS-native costs.
 
@@ -42,12 +42,12 @@ Agrovesto infrastructure is split into three primary logical blocks:
 ### 🛠 Component Details
 
 #### 1. Compute
-- **Dev**: Runs on a single `t3.large` instance. Services are containerized via Docker Compose: nginx, 7 APIs, SQL Server, **Redis**, **SonarQube**, Vault and 8 observability containers. The host is managed by a start/stop scheduler (08:00-20:00 Africa/Lagos) to save cost.
+- **Dev**: Runs on a single `t3.large` instance. Services are containerized via Docker Compose: nginx, 6 APIs, SQL Server, **Redis**, **SonarQube**, Vault and 8 observability containers. The host is managed by a start/stop scheduler (08:00-20:00 Africa/Lagos) to save cost.
 - **Prod**: 5 ECS Fargate services (ASPNETCORE APIs) running on Graviton (ARM64) for better price-performance. Scaling is managed via Application Auto Scaling (min 1, max 4).
 - **Monitoring**: 5 always-on Fargate tasks (Prometheus, Loki, Tempo, Grafana, Edge) plus several scheduled batch jobs.
 
 #### 2. Databases (SQL Server)
-- **Dev**: SQL Server 2022 runs as a container on the EC2 host for the five managed API databases, backed up to S3. The migrated `agx` database is not created by this stack; confirm separately whether it lives on this SQL host and needs inclusion in backups. SonarQube currently uses its own PostgreSQL container (the optional MSSQL path creates `sonar` with the required CS_AS collation and snapshot isolation).
+- **Dev**: SQL Server 2022 runs as a container on the EC2 host for the five managed API databases, backed up to S3. SonarQube currently uses its own PostgreSQL container (the optional MSSQL path creates `sonar` with the required CS_AS collation and snapshot isolation).
 - **Prod**: RDS SQL Server **Express** (`db.t3.micro`).
     - **Note**: Express has a 10GB per-database cap and no Multi-AZ support.
     - **Scaling**: Upgrade path to Web/Standard on `db.m7i.large` when Multi-AZ or >10GB is required.
@@ -62,17 +62,15 @@ Agrovesto infrastructure is split into three primary logical blocks:
 #### 4. Secrets (HashiCorp Vault)
 - Both environments use HashiCorp Vault.
 - **Dev**: After the instance rebuild, the checked-in configuration opts into a fresh Vault with a protected, encrypted dedicated EBS volume, KMS auto-unseal configuration and daily crash-consistent snapshots. Terraform/SSM prepares the host but never initializes Vault or captures recovery keys. Apply and verify before initializing; see the [fresh setup and recovery runbook](docs/vault-fresh-setup.md). Existing root-disk installations must not enable this as a migration.
-- **Dev API access**: The Vault service runbook provisions an isolated read-only KV v2 policy, AppRole and persistent per-service env file for every API in `var.apis`; paths follow `kv/<service>/staging/appsettings`. Actual payloads are operator-provided. See [Dev Vault service secrets](docs/vault-service-secrets.md).
-- **Prod**: Fargate-based Vault with Raft storage on EFS and AWS KMS auto-unseal. The five ECS APIs use `kv/<service>/prod/appsettings`, isolated AppRoles, and credential bundles in per-service AWS Secrets Manager secrets. See [Prod ECS Vault service access](docs/prod-vault-service-secrets.md).
+- **Dev API access**: Each API gets its own read-only KV v2 policy and AppRole. Paths match the application contracts: `kv/onboarding/staging/appsettings`, `kv/input-financing/staging/appsetting`, `kv/nomaos/staging/appsettings` (Nomaos + Wallet), `kv/moneval/staging/appsettings`, and `kv/serviceprovider/staging/appsettings`. Actual payloads are operator-provided. M&E AppRole values are Base64-encoded at the environment boundary because its code explicitly decodes them. See [Dev Vault service secrets](docs/vault-service-secrets.md).
+- **Prod**: Fargate-based Vault with Raft storage on EFS and AWS KMS auto-unseal. The five ECS APIs use code-aligned KV paths: `kv/onboarding/prod/appsettings`, `kv/input-financing/prod/appsetting`, `kv/nomaos/prod/appsettings` (Wallet), `kv/moneval/prod/appsettings`, and `kv/serviceprovider/prod/appsettings`. Each API has an isolated AppRole and Secrets Manager credential bundle. See [Prod ECS Vault service access](docs/prod-vault-service-secrets.md).
 - **Migration**: Prod tasks remain on Secrets Manager bootstrap DB credentials until Vault is initialized, each AppRole credential is provisioned, every KV path is populated, and `vault_secrets_enabled = true` is applied.
 
 #### 5. Networking & DNS
 - **Prod** account is authoritative for the root domain `nomaos.com`.
 - **ALB**: Prod uses an internet-facing ALB with an ACM wildcard certificate.
 - **Dev blue/green deploys**: every dev API serves its deploys on its own hostname — `deploy.sh` (`--app <key>-api`) flips slots behind `dev-wallet-api.nomaos.com` & co; Terraform ships the default blue slot file per API and boot seeds it. Port table, slot-file contract and `deploy.sh` requirements: `docs/blue-green-deployments.md`.
-- **Dev agx API**: `agx` is an additional Compose service on port 5006, routed by nginx at `dev-agx-api.nomaos.com`, with its own ECR repository. The agx database was already migrated; this stack does not create a new one. Its image is still the placeholder nginx image; replace it with the real API image and add `dev-agx-api` to prod-managed `extra_a_records` to make the name resolve.
-- **Dev agx frontend**: `agx-frontend` is a manual Amplify placeholder on the `dev` branch. There is no source repository or deployed build yet, so auto-build and DNS publication for the reserved `dev-agx.nomaos.com` hostname are disabled. When the real frontend exists, set its `repository`, enable auto-build, set `publish_dns = true`, and add the CNAME in the prod-owned zone (or deploy artifacts manually).
-- **NAT**: A single NAT Gateway is used in Prod to balance cost and redundancy.
+- **NAT**: Prod uses one NAT Gateway to reduce fixed spend. This is a deliberate cost trade-off, not multi-AZ NAT redundancy.
 - **Dev DNS**: Dev services are exposed via the Prod ALB or records in the Prod Route53 zone pointing to the Dev EIP.
 
 ---
@@ -89,7 +87,7 @@ The project uses CloudWatch alarms for Dev and Prod infrastructure alerts, while
     - **Dev mirrors telemetry on the host**: Compose APIs get `OTEL_*` pointed at `http://alloy:4317` (`local.otel_environment` in `dev/locals.tf`); Alloy forwards traces to on-host Tempo, while its Docker/journald tail remains Dev's log path. Grafana's Tempo↔Loki links are provisioned.
 - **Dashboards**: Grafana OSS provides unified visualization, with trace-to-log jumps from Tempo to Loki already wired. Dashboards are provisioned from this repo as JSON files and Grafana re-reads them every 30 s, so an edit made in the UI is reverted — dashboard changes land as a commit.
     - **Prod**: `platform`, `services`, `cost`, `ecs` (per-service CPU/memory and task state), `resources` (ECS, EC2, RDS, NAT, EFS, ALB), `traffic` (requests per service, status classes, latency, client IPs, user agents), `database` (per-database size against the Express 10 GB cap, log headroom, sessions, transactions, deadlocks, read/write I/O with latency, a Performance-Insights-style workload row — active sessions, load by wait type, sessions per login — and "Live SQL" tables queried straight from SQL Server: running requests, who is connected (login, host, program, client IP), blocking chains, top statements by time and reads. PI itself does not exist for SQL Server Express — this is its replacement).
-    - **Dev**: `dev-host`, `dev-logs`, `dev-services` (per-container CPU, memory against limit, throttling, restarts), `dev-traffic` (nginx request volume by vhost, URI, client and user agent), `dev-infra` (the dockerized data tier — MSSQL, Redis, RabbitMQ, SonarQube, Vault — plus the observability containers themselves), `dev-database` (the same per-database SQL Server deep dive including I/O, waits and the live tables, collected by the `mssql-exporter` container — the serve mode of the very script the prod DMV task runs).
+    - **Dev**: `dev-host`, `dev-logs`, `dev-services` (per-container CPU, memory against limit, throttling, restarts), `dev-traffic` (nginx request volume by vhost, URI, client and user agent), `dev-infra` (the dockerized data tier — MSSQL, Redis, SonarQube and Vault — plus the observability containers themselves), `dev-database` (the same per-database SQL Server deep dive including I/O, waits and the live tables, collected by the `mssql-exporter` container — the serve mode of the very script the prod DMV task runs).
 - **Alerts**: Prometheus evaluates the resource rules and Loki's ruler evaluates the log rules in both stacks; Alertmanager groups, inhibits and routes. Delivery is SNS with sigv4 — prod to `agrovesto-prod-alerts` (`var.alertmanager_sns_topic`), dev to the dev alerts topic, which e-mails `var.alert_emails` (`tech@agrovesto.com`). The SMTP and webhook receivers stay empty on purpose.
     - **Loki rule files must sit in the tenant directory**: the local rule store reads `<rules dir>/<tenant>/<namespace>.yml`, and with `auth_enabled: false` the tenant is literally `fake`. Both stacks therefore publish `loki/rules/fake/application.yml`; a file one level up is never loaded and the ruler stays silent about it.
 
