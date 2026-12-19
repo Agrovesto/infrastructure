@@ -26,7 +26,10 @@ jobs:
       environment: dev
       deploy: false
       sonar_properties: sonar-project-dev.properties
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
 
   prod:
     name: Production stack validation
@@ -36,7 +39,10 @@ jobs:
       environment: production
       deploy: false
       sonar_properties: sonar-project-prod.properties
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
 
   monitoring:
     name: Monitoring stack validation
@@ -48,4 +54,7 @@ jobs:
       environment: production
       deploy: false
       sonar_properties: sonar-project-monitoring.properties
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
