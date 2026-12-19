@@ -70,7 +70,7 @@ run "private_single_broker" {
   assert {
     condition = alltrue([
       for service_name in keys(var.services) : contains(
-        local.ecs_service_security_groups[service_name],
+        aws_ecs_service.services[service_name].network_configuration[0].security_groups,
         aws_security_group.rabbitmq_clients[0].id
       )
     ])
