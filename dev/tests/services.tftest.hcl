@@ -1095,10 +1095,10 @@ run "per_service_vault_policies_and_env_files" {
     condition = alltrue([
       for service in keys(var.apis) :
       contains(keys(local.host_config_files), "vault/service-policies/${service}.hcl") &&
-      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings\"") &&
-      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings\" {\n  capabilities = [\"read\"]") &&
-      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings/*\" {\n  capabilities = [\"read\"]") &&
-      !strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings\" {\n  capabilities = [\"update\"]") &&
+      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}\"") &&
+      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}\" {\n  capabilities = [\"read\"]") &&
+      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}/*\" {\n  capabilities = [\"read\"]") &&
+      !strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}\" {\n  capabilities = [\"update\"]") &&
       !strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "\"list\"") &&
       strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"auth/token/renew-self\"") &&
       strcontains(local.docker_compose, "path: /data/vault/services/${service}.env")
