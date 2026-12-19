@@ -79,8 +79,6 @@ env:
   TF_VERSION: "1.10.5"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
-  # Only dev needs it; empty elsewhere (unused variables are ignored).
-  TF_VAR_mssql_sa_password: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD }}
 
 jobs:
   # ---------------------------------------------------------------------------
