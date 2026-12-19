@@ -164,12 +164,15 @@ Workflows in `.github/workflows/` manage automated deployments:
 
 ## 💰 Cost Management
 
-Total stack cost is roughly **~$250-$300/month**.
-- **Dev**: ~$30/mo (Scheduled t3.large + EBS).
-- **Prod**: ~$150/mo (ECS Fargate + RDS Express + NAT + ALB).
-- **Monitoring**: ~$95/mo (ECS Fargate + EFS).
+The current manual list-price estimate is **approximately $507–550/month** across Dev, the Prod application stack, and Monitoring. The biggest variable is the enabled Amazon MQ RabbitMQ broker in Prod.
 
-Use `./scripts/infracost.sh` to generate a full cost report (requires `INFRACOST_API_KEY`).
+- **Dev**: ~$43–46/month (scheduled `t3.large`, 160 GB gp3, two KMS keys, EIP, small ECR/S3 usage).
+- **Prod application**: ~$375–410/month including the single-instance `mq.m7g.large` RabbitMQ broker. Without RabbitMQ, approximately ~$155–165/month.
+- **Monitoring**: ~$89–94/month (separate Terraform root in the Prod account).
+
+These are indicative estimates, not a live bill or a completed Infracost report. They assume Dev runs 260 hours/month, low traffic, and about 50 GB of monthly NAT processing. The Amazon MQ estimate uses AWS's published US East example as a baseline; confirm the exact Ireland rate in the AWS Pricing Calculator or Cost Explorer.
+
+Use `./scripts/infracost.sh` to generate the Terraform-backed cost report (requires `INFRACOST_API_KEY`). Compare the result with Cost Explorer before changing production resources.
 
 ---
 
