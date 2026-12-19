@@ -105,7 +105,8 @@ run "disabled" {
   assert {
     condition = (
       length(aws_mq_broker.rabbitmq) == 0 &&
-      length(aws_security_group.rabbitmq_clients) == 0 &&\n      length(aws_kms_key.rabbitmq) == 0
+      length(aws_security_group.rabbitmq_clients) == 0 &&
+      length(aws_kms_key.rabbitmq) == 0
     )
     error_message = "Disabled RabbitMQ must not create a broker, client security group, or dedicated KMS key."
   }
