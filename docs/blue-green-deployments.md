@@ -32,6 +32,7 @@ nginx.conf.tftpl ── renders /opt/agrovesto/nginx/nginx.conf
 | input | `input-api` | `input-api-blue` / `-green` | 5013 / 5014 | `dev-input-api.nomaos.com` |
 | moneval | `moneval-api` | `moneval-api-blue` / `-green` | 5015 / 5016 | `dev-moneval-api.nomaos.com` |
 | serviceprovider | `serviceprovider-api` | `serviceprovider-api-blue` / `-green` | 5017 / 5018 | `dev-service-api.nomaos.com` |
+| agx | `agx-api` | `agx-api-blue` / `-green` | 5019 / 5020 | `dev-agx-api.nomaos.com` |
 
 Each deployment reads the AppRole environment for its own API from
 `/data/vault/services/<key>.env` on the host. The reference
@@ -44,7 +45,7 @@ pass `Vault__SecretPath` through from `deploy.sh` so ASP.NET configuration sees
 `Vault:SecretPath`; the application must log in with AppRole and read its own KV
 v2 path. See [`docs/vault-service-secrets.md`](vault-service-secrets.md).
 
-Compose services (the placeholder images) hold 5000–5005; the slot pairs start
+Compose services (the placeholder images) hold 5000–5006; the slot pairs start
 above them and never overlap. The slot containers are **not** compose services:
 `deploy.sh` starts them (`--name <app>-<slot>`, on the compose network, with a
 restart policy), so `docker compose up -d` neither starts nor fixes them.
@@ -280,3 +281,14 @@ After this change, a localhost request through Caddy on port 80 also redirects
 when it carries an API Host header. For a backend-only local diagnostic, call
 nginx from inside its container, or use the real HTTPS hostname. The reference
 `deploy.sh` checks the edge from inside nginx, so it bypasses Caddy's redirect.
+
+
+### AGX API
+
+AGX uses `--app agx-api`, upstream `agx_api`, and slot ports 5019 (blue)
+and 5020 (green). Its Compose placeholder listens on host port 5006; real
+traffic is routed to the independently launched blue/green slots. The active
+slot file is `/opt/nomaos/nginx/upstreams/agx_api.conf`, seeded only when
+missing. Deploy the real AGX API image before expecting application health;
+until then, the infrastructure's Nginx/Caddy route may exist but the placeholder
+is not a production-ready business API.
