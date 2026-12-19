@@ -23,6 +23,10 @@ resource "aws_ecs_cluster" "main" {
       condition     = !var.vault_secrets_enabled || var.enable_vault
       error_message = "vault_secrets_enabled requires enable_vault = true."
     }
+    precondition {
+      condition     = var.vault_compute != "ec2" || var.vault_ec2_host_enabled
+      error_message = "vault_ec2_host_enabled must be true before selecting the EC2 Vault runtime."
+    }
   }
 
   tags = local.tags

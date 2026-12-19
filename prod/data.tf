@@ -15,6 +15,24 @@ data "aws_availability_zones" "available" {
 data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
+ 
+data "aws_ami" "amazon_linux_2023" {
+  count       = local.vault_ec2_enabled && var.vault_ami_id == "" ? 1 : 0
+  most_recent = true
+  owners      = ["137112412989"]
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-kernel-6.1-x86_64"]
+  }
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
 
 # Regional ELB account, used for the ALB access-log bucket policy.
 data "aws_elb_service_account" "main" {}

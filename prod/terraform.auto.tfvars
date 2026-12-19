@@ -198,12 +198,13 @@ db_size_alarm_enabled = false
 # db_size_alarm_threshold_mb = 8192
 
 # --- Vault ----------------------------------------------------------------------
-# Vault (secrets store) is provisioned by default; services still get DB creds
-# injected from Secrets Manager until Vault is initialized and every per-service
-# path (kv/<service>/prod/appsettings) and AppRole credential is ready.
-# Runbook: docs/prod-vault-service-secrets.md.
-# enable_vault           = false   # to remove the Vault service entirely
-# vault_secrets_enabled  = true    # only after path payloads + AppRole credentials are ready
+# AWS IAM auth is the target for all six API task roles. Keep secret retrieval
+# disabled until EC2 cutover, role policies and per-service KV payloads are verified.
+# Runbooks: docs/prod-vault-service-secrets.md and docs/prod-vault-ec2-migration.md.
+vault_auth_method      = "aws"
+vault_secrets_enabled  = false
+vault_compute          = "fargate"
+vault_ec2_host_enabled = false
 
 # Flip to true once the instance exists and you want Terraform to create the 5
 # databases automatically (runs a one-off Fargate task via the AWS API).

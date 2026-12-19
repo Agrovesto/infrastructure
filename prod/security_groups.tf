@@ -75,6 +75,41 @@ resource "aws_security_group_rule" "ecs_from_alb" {
   source_security_group_id = aws_security_group.alb.id
 }
 
+resource "aws_security_group_rule" "alb_to_vault_ec2" {
+  count = local.vault_ec2_enabled ? 1 : 0
+  type = "egress"
+  description = "Shared ALB to private EC2 Vault host"
+  from_port = var.vault_port
+  to_port = var.vault_port
+  protocol = "tcp"
+  security_group_id = aws_security_group.alb.id
+  source_security_group_id = aws_security_group.vault_ec2[0].id
+}
+
+resource "aws_security_group" "vault_ec2" {
+  #checkov:skip=CKV_AWS_382:Private Vault host needs outbound to EFS, KMS, SSM and image registry through the existing NAT.
+  #trivy:ignore:AVD-AWS-0104
+  count = local.vault_ec2_enabled ? 1 : 0
+  name = "${local.name}-vault-ec2-sg"
+  description = "Private Vault EC2: Vault API traffic from the shared ALB only"
+  vpc_id = aws_vpc.main.id
+  ingress {
+    description = "Vault API from shared ALB"
+    from_port = var.vault_port
+    to_port = var.vault_port
+    protocol = "tcp"
+    security_groups = [aws_security_group.alb.id]
+  }
+  egress {
+    description = "EFS, KMS, SSM and image updates via existing NAT"
+    from_port = 0
+    to_port = 0
+    protocol = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  tags = merge(local.tags, { Name = "${local.name}-vault-ec2-sg", Service = "vault" })
+}
+
 resource "aws_security_group" "rds" {
   name        = "${local.name}-rds-sg"
   description = "RDS SQL Server: 1433 from the ECS tasks only"
@@ -96,15 +131,27 @@ resource "aws_security_group" "efs" {
   count = var.enable_vault ? 1 : 0
 
   name        = "${local.name}-efs-sg"
-  description = "Vault EFS: NFS from the ECS tasks only"
-  vpc_id      = aws_vpc.main.id
-
-  ingress {
-    description     = "NFS from ECS tasks (Vault raft storage)"
-    from_port       = 2049
-    to_port         = 2049
-    protocol        = "tcp"
-    security_groups = [aws_security_group.ecs.id]
+  description = "Vault EFS: NFS from the selected Vault compute target only"
+  vpc_id = aws_vpc.main.id
+  dynamic "ingress" {
+    for_each = local.vault_fargate_enabled ? [1] : []
+    content {
+      description = "NFS from Fargate Vault"
+      from_port = 2049
+      to_port = 2049
+      protocol = "tcp"
+      security_groups = [aws_security_group.ecs.id]
+    }
+  }
+  dynamic "ingress" {
+    for_each = local.vault_ec2_enabled ? [1] : []
+    content {
+      description = "NFS from private EC2 Vault"
+      from_port = 2049
+      to_port = 2049
+      protocol = "tcp"
+      security_groups = [aws_security_group.vault_ec2[0].id]
+    }
   }
 
   tags = merge(local.tags, { Name = "${local.name}-efs-sg" })

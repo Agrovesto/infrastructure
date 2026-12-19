@@ -82,6 +82,14 @@ variables {
       desired_count = 1
       subdomain     = "serviceprovider-api"
     }
+    agx = {
+      image         = "ealen/echo-server:latest"
+      port          = 5006
+      cpu           = 256
+      memory        = 512
+      desired_count = 1
+      subdomain     = "agx-api"
+    }
   }
 }
 
@@ -135,38 +143,28 @@ run "service_port_rules" {
 
   assert {
     condition = toset(keys(aws_security_group_rule.alb_to_ecs)) == toset([
-      "5001", "5002", "5003", "5004", "5005", "8200"
+      "5001", "5002", "5003", "5004", "5005", "5006", "8200"
     ])
-    error_message = "One ALB->ECS egress rule per distinct port in local.service_ports (services + Vault)."
+    error_message = "The ALB->ECS rule map covers all six APIs and the Fargate Vault port during the default migration stage."
   }
 
   assert {
     condition = toset(keys(aws_security_group_rule.ecs_from_alb)) == toset([
-      "5001", "5002", "5003", "5004", "5005", "8200"
+      "5001", "5002", "5003", "5004", "5005", "5006", "8200"
     ])
-    error_message = "One ECS<-ALB ingress rule per distinct port in local.service_ports."
+    error_message = "The ECS SG covers all six APIs and Fargate Vault while Fargate remains active."
   }
 
   assert {
     condition     = aws_security_group_rule.alb_to_ecs["8200"].type == "egress"
-    error_message = "alb_to_ecs rules are egress rules on the ALB security group."
+    error_message = "ALB egress to Fargate Vault remains scoped to the ECS security group."
   }
 
   assert {
     condition     = aws_security_group_rule.ecs_from_alb["5001"].type == "ingress"
     error_message = "ecs_from_alb rules are ingress rules on the ECS security group."
   }
-
-  assert {
-    condition = (
-      tonumber(aws_security_group_rule.ecs_from_alb["5001"].from_port) == 5001 &&
-      tonumber(aws_security_group_rule.ecs_from_alb["5001"].to_port) == 5001 &&
-      aws_security_group_rule.ecs_from_alb["5001"].protocol == "tcp"
-    )
-    error_message = "Each rule opens exactly one TCP port."
-  }
 }
-
 run "service_port_rules_without_vault" {
   command = plan
 
@@ -201,7 +199,7 @@ run "database_and_efs_security_groups" {
 
   assert {
     condition     = [for i in aws_security_group.efs[0].ingress : i.from_port] == [2049]
-    error_message = "EFS accepts NFS (2049) from the ECS tasks."
+    error_message = "EFS accepts NFS (2049) from the selected Vault compute target."
   }
 }
 

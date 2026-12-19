@@ -130,6 +130,7 @@ variables {
   public_subnet_map_public_ip = false
 
   domain_name        = "nomaos.com"
+  vault_auth_method  = "approle"
   mssql_databases    = ["wallet", "onboarding", "input", "moneval", "serviceprovider"]
   log_retention_days = 30
 

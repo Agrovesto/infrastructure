@@ -449,6 +449,31 @@ variable "enable_vault" {
   type        = bool
   default     = true
 }
+ 
+variable "vault_compute" {
+  description = "Vault runtime. Fargate remains the default until the EC2 Raft cutover is complete."
+  type        = string
+  default     = "fargate"
+  validation {
+    condition     = contains(["fargate", "ec2"], var.vault_compute)
+    error_message = "vault_compute must be either fargate or ec2."
+  }
+}
+variable "vault_ec2_host_enabled" {
+  description = "Pre-provision a private EC2 Vault host and EFS mount without starting a second Raft writer."
+  type        = bool
+  default     = false
+}
+variable "vault_ec2_instance_type" {
+  description = "Instance size for the private EC2 Vault host."
+  type        = string
+  default     = "t3.small"
+}
+variable "vault_ami_id" {
+  description = "Optional pinned Amazon Linux 2023 x86_64 AMI. Empty selects the latest supported AMI."
+  type        = string
+  default     = ""
+}
 
 variable "vault_secrets_enabled" {
   description = "true: APIs read application/database settings from their per-service Vault KV path. Enable only after Vault is initialized and each service payload is populated."
@@ -457,7 +482,7 @@ variable "vault_secrets_enabled" {
 }
 
 variable "vault_auth_method" {
-  description = "Vault authentication for Production API tasks. Keep approle until the AWS auth mount and per-service bindings are configured and verified."
+  description = "Vault authentication for Production API tasks. AWS IAM is the production target; enable secrets only after per-service bindings are verified."
   type        = string
   default     = "approle"
 

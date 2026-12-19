@@ -32,14 +32,15 @@ for name, item in sorted(root["services"].items()):
     role = item.get("aws_auth_role") or name
     arn = item.get("task_role_arn") or ""
     policy = item.get("policy") or ""
-    if not arn.startswith("arn:aws:iam::") or not policy:
-        raise SystemExit(f"service {name} is missing task_role_arn or policy output")
-    print("\t".join(["ROLE", role, arn, policy]))
+    path = item.get("secret_path") or ""
+    if not arn.startswith("arn:aws:iam::") or not policy or not path.startswith("kv/"):
+        raise SystemExit(f"service {name} is missing task_role_arn, policy, or KV path")
+    print("\t".join(["ROLE", role, arn, policy, path]))
 ' <<<"$access_json")" || fail "could not parse vault_service_access"
 
 mount=""
 server_id=""
-while IFS=$'\t' read -r kind a b c; do
+while IFS=$'\t' read -r kind a b c d e; do
   case "$kind" in
     META) mount="$a"; server_id="$b" ;;
     ROLE) ;;
@@ -58,10 +59,23 @@ if s.get("sealed"): raise SystemExit("Vault is sealed")
 ' <<<"$status" || fail "Vault must be initialized and unsealed"
 
 auth_list="$(vault auth list -format=json)" || fail "could not list Vault auth methods"
-if ! python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if sys.argv[1].rstrip("/")+"/" in d else 1)' "$mount" <<<"$auth_list"; then
-  vault auth enable -path="$mount" aws >/dev/null
-  printf 'Enabled Vault AWS auth mount: %s/\n' "$mount"
-fi
+auth_state="$(python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+key=sys.argv[1].rstrip("/")+"/"
+m=d.get(key)
+if m is None: print("missing")
+elif m.get("type") == "aws": print("aws")
+else: print("incompatible")
+' "$mount" <<<"$auth_list")"
+case "$auth_state" in
+  missing)
+    vault auth enable -path="$mount" aws >/dev/null
+    printf 'Enabled Vault AWS auth mount: %s/\\n' "$mount"
+    ;;
+  aws) ;;
+  *) fail "auth/$mount exists but is not the AWS auth method" ;;
+esac
 
 region="${AWS_REGION:-eu-west-1}"
 vault write "auth/$mount/config/client" \
@@ -69,8 +83,42 @@ vault write "auth/$mount/config/client" \
   sts_endpoint="https://sts.$region.amazonaws.com" >/dev/null
 printf 'Configured Vault AWS auth client (mount=%s, region=%s, server-id=%s).\n' "$mount" "$region" "$server_id"
 
-while IFS=$'\t' read -r kind role role_arn policy; do
+# Ensure KV v2 is mounted before writing the per-service read policies.
+mounts_json="$(vault secrets list -format=json)" || fail "could not list Vault secret engines"
+kv_state="$(python3 -c '
+import json,sys
+m=json.load(sys.stdin).get("kv/")
+if m is None: print("missing")
+elif m.get("type") == "kv" and str(m.get("options",{}).get("version","")) == "2": print("kv-v2")
+else: print("incompatible")
+' <<<"$mounts_json")"
+case "$kv_state" in
+  missing) vault secrets enable -path=kv kv-v2 >/dev/null ;;
+  kv-v2) ;;
+  *) fail "kv/ exists but is not KV version 2" ;;
+esac
+
+while IFS=$'\t' read -r kind role role_arn policy secret_path; do
   [[ "$kind" == "ROLE" ]] || continue
+  path_suffix="${secret_path#kv/}"
+  vault policy write "$policy" - <<POLICY >/dev/null
+# Each API can read only its own KV v2 data path.
+path "kv/data/$path_suffix" {
+  capabilities = ["read"]
+}
+path "kv/data/$path_suffix/*" {
+  capabilities = ["read"]
+}
+path "auth/token/renew-self" {
+  capabilities = ["update"]
+}
+path "auth/token/lookup-self" {
+  capabilities = ["read"]
+}
+path "auth/token/revoke-self" {
+  capabilities = ["update"]
+}
+POLICY
   vault write "auth/$mount/role/$role" \
     auth_type=iam \
     bound_iam_principal_arn="$role_arn" \
@@ -78,7 +126,7 @@ while IFS=$'\t' read -r kind role role_arn policy; do
     resolve_aws_unique_ids=true \
     token_no_default_policy=true \
     token_period=15m >/dev/null
-  printf 'Configured AWS IAM Vault role: %s -> %s (%s)\n' "$role" "$role_arn" "$policy"
+  printf 'Configured AWS IAM Vault role: %s -> %s (%s; %s)\n' "$role" "$role_arn" "$policy" "$secret_path"
 done <<<"$rows"
 
-printf '\nAWS IAM auth roles are configured. ECS is still using AppRole until vault_auth_method=aws is applied.\n'
+printf '\nKV v2 read policies and AWS IAM auth roles are configured. Set vault_secrets_enabled=true only after all KV payloads have been verified.\n'

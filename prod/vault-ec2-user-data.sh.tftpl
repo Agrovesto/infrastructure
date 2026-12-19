@@ -1,0 +1,67 @@
+#!/bin/bash
+set -Eeuo pipefail
+
+# Prepare the private EC2 host and mount the existing EFS access point.
+# Do not start Vault here: the Fargate task may still be the active Raft writer.
+dnf install -y docker amazon-efs-utils
+systemctl enable --now docker
+mkdir -p /mnt/vault /etc/vault
+mounted=0
+for attempt in $(seq 1 30); do
+  if mount -t efs -o tls,iam,accesspoint=${access_point} ${file_system_id}:/ /mnt/vault; then
+    mounted=1
+    break
+  fi
+  sleep 10
+done
+test "$mounted" -eq 1
+mountpoint -q /mnt/vault
+printf '%s\n' '${file_system_id}:/ /mnt/vault efs _netdev,tls,iam,accesspoint=${access_point} 0 0' >> /etc/fstab
+
+cat > /etc/vault/vault.hcl <<'VAULT_HCL'
+storage "raft" {
+  path    = "/vault/raft"
+  node_id = "${node_id}"
+}
+listener "tcp" {
+  address     = "0.0.0.0:${vault_port}"
+  tls_disable = 1
+}
+seal "awskms" {
+  region     = "${region}"
+  kms_key_id = "${kms_key_id}"
+}
+api_addr      = "https://${vault_fqdn}"
+cluster_addr  = "https://127.0.0.1:8201"
+ui            = true
+disable_mlock = true
+VAULT_HCL
+chmod 0640 /etc/vault/vault.hcl
+
+cat > /etc/systemd/system/agrovesto-vault.service <<'VAULT_UNIT'
+[Unit]
+Description=Agrovesto HashiCorp Vault (EC2)
+After=docker.service network-online.target mnt-vault.mount
+Wants=network-online.target
+Requires=docker.service mnt-vault.mount
+RequiresMountsFor=/mnt/vault
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f agrovesto-vault
+ExecStartPre=/usr/bin/docker pull ${image}
+ExecStart=/usr/bin/docker run --name agrovesto-vault --cap-add IPC_LOCK --user 100:100 --publish ${vault_port}:${vault_port} --log-driver=awslogs --log-opt awslogs-region=${region} --log-opt awslogs-group=${log_group} --log-opt awslogs-stream=ec2 --log-opt awslogs-create-group=false --volume /mnt/vault:/vault/raft --volume /etc/vault:/vault/config:ro ${image} server -config=/vault/config/vault.hcl
+ExecStop=/usr/bin/docker stop agrovesto-vault
+ExecStopPost=-/usr/bin/docker rm -f agrovesto-vault
+Restart=always
+RestartSec=10
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+VAULT_UNIT
+systemctl daemon-reload
+
+# Deliberately inactive. After the Fargate service is drained and stopped,
+# start with: systemctl enable --now agrovesto-vault
+printf 'Vault EC2 host prepared. Vault service remains inactive pending the controlled Raft cutover.\n'
