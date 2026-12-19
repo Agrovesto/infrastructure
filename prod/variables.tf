@@ -223,7 +223,7 @@ variable "otel" {
     # and configure an OpenTelemetry logs SDK/exporter for records to be emitted.
     logs_exporter = optional(string, "otlp")
 
-    # Sample everything: five services at one task each is not enough volume for
+    # Sample everything: six services at one task each is not enough volume for
     # tail sampling to earn its keep, and a dropped trace is one you cannot go
     # and look at later. Lower this (0.1 = 10%) if the Tempo volume on EFS grows.
     traces_sampler     = optional(string, "parentbased_traceidratio")
@@ -449,11 +449,64 @@ variable "enable_vault" {
   type        = bool
   default     = true
 }
-
-variable "vault_secrets_enabled" {
-  description = "true: services read DB creds from their per-service Vault KV path, authenticating with AppRole credentials from AWS Secrets Manager. Enable only after Vault is initialized, paths are populated, and credentials are provisioned."
+ 
+variable "vault_compute" {
+  description = "Vault runtime. Fargate remains the default until the EC2 Raft cutover is complete."
+  type        = string
+  default     = "fargate"
+  validation {
+    condition     = contains(["fargate", "ec2"], var.vault_compute)
+    error_message = "vault_compute must be either fargate or ec2."
+  }
+}
+variable "vault_ec2_host_enabled" {
+  description = "Pre-provision a private EC2 Vault host and EFS mount without starting a second Raft writer."
   type        = bool
   default     = false
+}
+variable "vault_ec2_instance_type" {
+  description = "Instance size for the private EC2 Vault host."
+  type        = string
+  default     = "t3.small"
+}
+variable "vault_ami_id" {
+  description = "Optional pinned Amazon Linux 2023 x86_64 AMI. Empty selects the latest supported AMI."
+  type        = string
+  default     = ""
+}
+
+variable "vault_secrets_enabled" {
+  description = "true: APIs read application/database settings from their per-service Vault KV path. Enable only after Vault is initialized and each service payload is populated."
+  type        = bool
+  default     = false
+}
+
+variable "vault_auth_method" {
+  description = "Vault authentication for Production API tasks. AWS IAM is the production target; enable secrets only after per-service bindings are verified."
+  type        = string
+  default     = "approle"
+
+  validation {
+    condition     = contains(["approle", "aws"], var.vault_auth_method)
+    error_message = "vault_auth_method must be either approle or aws."
+  }
+}
+
+variable "vault_aws_auth_mount" {
+  description = "Vault auth mount for AWS IAM authentication."
+  type        = string
+  default     = "aws"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]+$", var.vault_aws_auth_mount))
+    error_message = "vault_aws_auth_mount must be a single path segment."
+  }
+}
+
+variable "vault_aws_iam_server_id" {
+  description = "Anti-replay value configured on the Vault AWS auth mount and sent in x-vault-aws-iam-server-id."
+  type        = string
+  default     = "agrovesto-prod-vault"
 }
 
 variable "vault_image" {
@@ -703,14 +756,4 @@ variable "import_existing" {
   description = "Enable the one-shot import blocks in imports.tf. terraform test sets false (mock providers cannot import)."
   type        = bool
   default     = true
-}
-
-variable "rabbitmq" {
-  description = "Private, single-instance Amazon MQ RabbitMQ reachable only by authorized ECS application services. No external management route."
-  type = object({
-    enabled        = optional(bool, false)
-    engine_version = optional(string, "4.2")
-    instance_type  = optional(string, "mq.m7g.large")
-  })
-  default = {}
 }

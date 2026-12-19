@@ -255,8 +255,11 @@ resource "aws_cognito_identity_pool_roles_attachment" "liveness" {
 # --- What the application may do ---------------------------------------------
 resource "aws_iam_role_policy" "app_rekognition" {
   #checkov:skip=CKV_AWS_355: only the "Analysis" statement uses "*": Detect*/CompareFaces/celebrity/liveness/video Start*/Get* have no resource-level permissions in Rekognition; collections, S3, SQS and PassRole are all scoped to ARNs
-  name = "${local.name}-app-rekognition"
-  role = aws_iam_role.ecs_task.id
+  # Preserve existing application access during identity migration; narrow to
+  # API-specific consumers after Rekognition usage has been mapped.
+  for_each = var.services
+  name = "${local.name}-${each.key}-app-rekognition"
+  role = aws_iam_role.ecs_task_by_service[each.key].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

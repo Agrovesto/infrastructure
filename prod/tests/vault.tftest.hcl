@@ -30,7 +30,6 @@ override_data {
 }
 
 variables {
-  rabbitmq        = { enabled = false }
   import_existing = false
 
   domain_name        = "nomaos.com"
@@ -77,6 +76,14 @@ variables {
       memory        = 512
       desired_count = 1
       subdomain     = "serviceprovider-api"
+    }
+    agx = {
+      image         = "ealen/echo-server:latest"
+      port          = 5006
+      cpu           = 256
+      memory        = 512
+      desired_count = 1
+      subdomain     = "agx-api"
     }
   }
 }
@@ -228,5 +235,101 @@ run "vault_task_platform" {
       tonumber(aws_ecs_task_definition.vault[0].memory) == 512
     )
     error_message = "Vault runs at the Fargate floor (256 CPU / 512 MB); bump var.vault_cpu/memory if it OOMs."
+  }
+}
+
+
+run "vault_paths_match_application_contracts" {
+  command = plan
+
+  assert {
+    condition = (
+      local.vault_service_paths["onboarding"] == "kv/onboarding/prod/appsettings" &&
+      local.vault_service_paths["input"] == "kv/input-financing/prod/appsetting" &&
+      local.vault_service_paths["wallet"] == "kv/wallet/prod/appsettings" &&
+      local.vault_service_paths["agx"] == "kv/agx/prod/appsettings" &&
+      local.vault_service_paths["moneval"] == "kv/moneval/prod/appsettings" &&
+      local.vault_service_paths["serviceprovider"] == "kv/serviceprovider/prod/appsettings"
+    )
+    error_message = "Prod Vault paths must match each API's existing configuration contract."
+  }
+
+  assert {
+    condition = (
+      strcontains(file("${path.module}/configure-vault-services.sh"), "M&E's runtime decoder requires Base64-encoded UTF-8 AppRole credentials") &&
+      strcontains(file("${path.module}/ecs.tf"), "Vault__Path") &&
+      strcontains(file("${path.module}/ecs.tf"), "Vault__RoleId")
+    )
+    error_message = "Prod must inject normalized .NET Vault settings and Moneval's Base64 AppRole credentials."
+  }
+}
+
+
+run "vault_ec2_host_is_prepared_without_switching_the_active_writer" {
+  command = plan
+
+  variables {
+    vault_ec2_host_enabled = true
+    vault_ami_id           = "ami-0123456789abcdef0"
+  }
+
+  assert {
+    condition     = length(aws_instance.vault_host) == 1
+    error_message = "The prep step creates one private EC2 Vault host."
+  }
+
+  assert {
+    condition     = length(aws_ecs_service.vault) == 1
+    error_message = "Fargate Vault remains active during EC2 preparation."
+  }
+
+  assert {
+    condition     = aws_instance.vault_host[0].associate_public_ip_address == false
+    error_message = "The EC2 Vault host must not receive a public IP."
+  }
+
+  assert {
+    condition     = aws_lb_target_group.vault_ec2[0].target_type == "instance"
+    error_message = "The EC2 Vault target group must register instances."
+  }
+
+  assert {
+    condition     = one(aws_lb_listener_rule.vault[0].action).target_group_arn == aws_lb_target_group.vault[0].arn
+    error_message = "The ALB continues routing Vault to Fargate during preparation."
+  }
+}
+
+run "vault_ec2_cutover_uses_the_private_instance_target" {
+  command = plan
+
+  variables {
+    vault_compute          = "ec2"
+    vault_ec2_host_enabled = true
+    vault_ami_id           = "ami-0123456789abcdef0"
+  }
+
+  assert {
+    condition     = length(aws_instance.vault_host) == 1
+    error_message = "EC2 mode retains the private Vault host."
+  }
+
+  assert {
+    condition     = length(aws_ecs_service.vault) == 0
+    error_message = "The Fargate Vault writer must be removed in EC2 mode."
+  }
+
+  assert {
+    condition     = one(aws_lb_listener_rule.vault[0].action).target_group_arn == aws_lb_target_group.vault_ec2[0].arn
+    error_message = "The same ALB Vault listener rule must route to the EC2 target group."
+  }
+
+  assert {
+    condition     = length(aws_iam_instance_profile.vault_ec2) == 1
+    error_message = "The EC2 Vault host requires its own instance profile."
+  }
+
+  assert {
+    condition     = length(aws_security_group_rule.alb_to_vault_ec2) == 1
+    error_message = "The shared ALB must have egress to the EC2 Vault security group."
   }
 }
