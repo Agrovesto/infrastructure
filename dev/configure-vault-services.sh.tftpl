@@ -241,7 +241,11 @@ for service in "$${services[@]}"; do
       secret_id="$(printf '%s' "$secret_id" | base64 | tr -d '\n')"
     fi
   fi
-  [[ "$secret_id" =~ ^[A-Za-z0-9+/=]+$ ]] || fail "Vault returned an invalid SecretID representation for $service"
+  if [[ "$service" == "moneval" ]]; then
+    [[ "$secret_id" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || fail "M&E SecretID is not valid Base64"
+  else
+    [[ "$secret_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid SecretID for $service"
+  fi
 
   tmp_env="$(mktemp "$${env_dir}/.$${service}.env.XXXXXX")"
   {
