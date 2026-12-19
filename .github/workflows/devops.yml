@@ -13,9 +13,13 @@ concurrency:
   group: terraform-devops-validation-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The reusable terraform-pipeline declares id-token: write on terraform-plan.
+# Reusable workflows cannot elevate permissions beyond this caller grant.
+# deploy=false ensures the validation jobs do not request AWS credentials or apply.
 permissions:
   contents: read
   pull-requests: write
+  id-token: write
 
 jobs:
   dev:
