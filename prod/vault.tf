@@ -329,6 +329,8 @@ resource "aws_instance" "vault_host" {
   count = local.vault_ec2_enabled ? 1 : 0
   ami = var.vault_ami_id != "" ? var.vault_ami_id : data.aws_ami.amazon_linux_2023[0].id
   instance_type = var.vault_ec2_instance_type
+  ebs_optimized = true
+  monitoring    = true
   subnet_id = aws_subnet.private[0].id
   vpc_security_group_ids = [aws_security_group.vault_ec2[0].id]
   iam_instance_profile = aws_iam_instance_profile.vault_ec2[0].name
@@ -396,12 +398,11 @@ resource "aws_lb_target_group_attachment" "vault_ec2" {
   port = var.vault_port
 }
 
-  count = var.enable_vault ? 1 : 0
-
+resource "aws_lb_listener_rule" "vault" {
+  count        = var.enable_vault ? 1 : 0
   listener_arn = aws_lb_listener.https.arn
   priority     = 10 # service rules use priorities 1..N, Vault stays well clear
 
-resource "aws_lb_listener_rule" "vault" { 
 
   action {
     type             = "forward"

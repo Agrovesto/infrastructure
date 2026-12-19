@@ -201,10 +201,13 @@ db_size_alarm_enabled = false
 # AWS IAM auth is the target for all six API task roles. Keep secret retrieval
 # disabled until EC2 cutover, role policies and per-service KV payloads are verified.
 # Runbooks: docs/prod-vault-service-secrets.md and docs/prod-vault-ec2-migration.md.
-vault_auth_method      = "aws"
-vault_secrets_enabled  = false
-vault_compute          = "fargate"
-vault_ec2_host_enabled = false
+# Existing application hosts use Vault AppRole (not AWS IAM login).
+# Provision and populate each per-service AppRole secret before applying the
+# enabled task definitions. Populate all six KV payloads before API rollout.
+vault_auth_method      = "approle"
+vault_secrets_enabled  = true
+vault_compute          = "fargate" # keep current Vault writer until the EC2 cutover window
+vault_ec2_host_enabled = true     # prepare the private EC2 host; its Vault service remains stopped
 
 # Flip to true once the instance exists and you want Terraform to create the 5
 # databases automatically (runs a one-off Fargate task via the AWS API).
