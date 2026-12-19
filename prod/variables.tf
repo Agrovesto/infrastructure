@@ -231,7 +231,7 @@ variable "otel" {
 
     # W3C trace context is what makes a span cross a service boundary; baggage
     # carries the correlation IDs an API might want to propagate.
-    propagators = optional(list(string), ["tracecontext", "baggage"])
+    propagators = optional(list(string), ["tracecontext"])
 
     # Extra OTEL_RESOURCE_ATTRIBUTES, merged over the computed defaults
     # (deployment.environment, service.namespace, cloud.region/provider and the
