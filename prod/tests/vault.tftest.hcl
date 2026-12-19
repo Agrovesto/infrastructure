@@ -30,7 +30,6 @@ override_data {
 }
 
 variables {
-  rabbitmq        = { enabled = false }
   import_existing = false
 
   domain_name        = "nomaos.com"
@@ -77,6 +76,14 @@ variables {
       memory        = 512
       desired_count = 1
       subdomain     = "serviceprovider-api"
+    }
+    agx = {
+      image         = "ealen/echo-server:latest"
+      port          = 5006
+      cpu           = 256
+      memory        = 512
+      desired_count = 1
+      subdomain     = "agx-api"
     }
   }
 }
@@ -228,5 +235,30 @@ run "vault_task_platform" {
       tonumber(aws_ecs_task_definition.vault[0].memory) == 512
     )
     error_message = "Vault runs at the Fargate floor (256 CPU / 512 MB); bump var.vault_cpu/memory if it OOMs."
+  }
+}
+
+
+run "vault_paths_match_application_contracts" {
+  command = plan
+
+  assert {
+    condition = (
+      local.vault_service_paths["onboarding"] == "kv/onboarding/prod/appsettings" &&
+      local.vault_service_paths["input"] == "kv/input-financing/prod/appsetting" &&
+      local.vault_service_paths["wallet"] == "kv/wallet/prod/appsettings" &&
+      local.vault_service_paths["agx"] == "kv/agx/prod/appsettings" &&
+      local.vault_service_paths["moneval"] == "kv/moneval/prod/appsettings"
+    )
+    error_message = "Prod Vault paths must match each API's existing configuration contract."
+  }
+
+  assert {
+    condition = (
+      strcontains(file("${path.module}/configure-vault-services.sh"), "M&E's runtime decoder requires Base64-encoded UTF-8 AppRole credentials") &&
+      strcontains(file("${path.module}/ecs.tf"), "Vault__Path") &&
+      strcontains(file("${path.module}/ecs.tf"), "Vault__RoleId")
+    )
+    error_message = "Prod must inject normalized .NET Vault settings and Moneval's Base64 AppRole credentials."
   }
 }

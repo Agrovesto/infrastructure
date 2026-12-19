@@ -6,7 +6,6 @@ umask 077
 
 readonly environment="${environment}"
 readonly kv_mount="${kv_mount}"
-readonly path_environment="${path_environment}"
 readonly env_dir="${env_dir}"
 readonly policy_dir="/opt/agrovesto/vault/service-policies"
 readonly vault_container="agrovesto-vault"
@@ -17,6 +16,15 @@ services=(
   "${service}"
 %{ endfor ~}
 )
+
+service_secret_path() {
+  case "$1" in
+%{ for service in services ~}
+    "${service}") printf '%s\n' "${service_secret_paths[service]}" ;;
+%{ endfor ~}
+    *) return 1 ;;
+  esac
+}
 
 fail() { printf 'Vault service setup refused: %s\n' "$1" >&2; exit 1; }
 
@@ -193,6 +201,13 @@ for service in "$${services[@]}"; do
   role_id="$(vault_cli read -field=role_id "auth/approle/role/$role/role-id")"
   [[ "$role_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid role ID for $service"
 
+  # M&E's VaultAppRoleCredentialDecoder requires Base64-encoded UTF-8 IDs.
+  # Every other API in this stack expects the raw AppRole values.
+  stored_role_id="$role_id"
+  if [[ "$service" == "moneval" ]]; then
+    stored_role_id="$(printf '%s' "$role_id" | base64 | tr -d '\n')"
+  fi
+
   old_accessor=""
   if [[ -e "$accessor_file" ]]; then
     [[ -f "$accessor_file" && ! -L "$accessor_file" ]] || fail "invalid SecretID accessor file for $service"
@@ -207,7 +222,7 @@ for service in "$${services[@]}"; do
     existing_secret_id="$(read_env_value VAULT_SECRET_ID "$env_file" || true)"
   fi
   if [[ -n "$existing_secret_id" && -z "$old_accessor" ]]; then
-    if [[ "$existing_role_id" != "$role_id" ]] || should_rotate "$service"; then
+    if [[ "$existing_role_id" != "$stored_role_id" ]] || should_rotate "$service"; then
       fail "cannot rotate $service because its prior SecretID accessor is missing; revoke it manually before replacing the env file"
     fi
     printf 'WARNING: %s has no saved SecretID accessor; future rotations will need manual revocation.\n' "$service" >&2
@@ -215,7 +230,8 @@ for service in "$${services[@]}"; do
 
   secret_id=""
   new_accessor=""
-  if [[ -n "$existing_role_id" && -n "$existing_secret_id" && "$existing_role_id" == "$role_id" ]] && ! should_rotate "$service"; then
+  if [[ -n "$existing_role_id" && -n "$existing_secret_id" && "$existing_role_id" == "$stored_role_id" ]] && ! should_rotate "$service"; then
+    # Reuse the stored form. For M&E this is already Base64; never encode twice.
     secret_id="$existing_secret_id"
     new_accessor="$old_accessor"
   else
@@ -223,16 +239,35 @@ for service in "$${services[@]}"; do
     secret_id="$(printf '%s' "$secret_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["secret_id"])')"
     new_accessor="$(printf '%s' "$secret_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["secret_id_accessor"])')"
     unset secret_json
+    if [[ "$service" == "moneval" ]]; then
+      secret_id="$(printf '%s' "$secret_id" | base64 | tr -d '\n')"
+    fi
   fi
-  [[ "$secret_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid SecretID for $service"
+  if [[ "$service" == "moneval" ]]; then
+    [[ "$secret_id" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || fail "M&E SecretID is not valid Base64"
+  else
+    [[ "$secret_id" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Vault returned an invalid SecretID for $service"
+  fi
 
   tmp_env="$(mktemp "$${env_dir}/.$${service}.env.XXXXXX")"
   {
+    # Legacy variables keep Input and M&E compatible; standard .NET keys
+    # ensure Wallet and Onboarding resolve the same credentials in Development.
     printf 'VAULT_ADDR=%s\n' "$vault_addr"
     printf 'VAULT_KV_MOUNT=%s\n' "$kv_mount"
-    printf 'VAULT_SECRET_PATH=%s/%s/appsettings\n' "$service" "$path_environment"
-    printf 'VAULT_ROLE_ID=%s\n' "$role_id"
+    secret_path="$(service_secret_path "$service")"
+    [[ -n "$secret_path" ]] || fail "no Vault secret path is configured for $service"
+    printf 'VAULT_SECRET_PATH=%s\n' "$secret_path"
+    printf 'VAULT_ROLE_ID=%s\n' "$stored_role_id"
     printf 'VAULT_SECRET_ID=%s\n' "$secret_id"
+    printf 'Vault__Address=%s\n' "$vault_addr"
+    printf 'Vault__Uri=%s\n' "$vault_addr"
+    printf 'Vault__MountPoint=%s\n' "$kv_mount"
+    printf 'Vault__SecretPath=%s\n' "$secret_path"
+    printf 'Vault__Path=%s/%s\n' "$kv_mount" "$secret_path"
+    printf 'Vault__RoleId=%s\n' "$stored_role_id"
+    printf 'Vault__SecretId=%s\n' "$secret_id"
+    printf 'Vault__Enabled=true\n'
   } >"$tmp_env"
   chown root:docker "$tmp_env"
   chmod 0640 "$tmp_env"
@@ -256,8 +291,8 @@ for service in "$${services[@]}"; do
     fi
   fi
 
-  printf 'Configured %s: policy=%s, KV path=%s/%s/%s/appsettings, env=%s\n' \
-    "$service" "$policy" "$kv_mount" "$service" "$path_environment" "$env_file"
+  printf 'Configured %s: policy=%s, KV path=%s/%s, env=%s\n' \
+    "$service" "$policy" "$kv_mount" "$secret_path" "$env_file"
 done
 
 unset VAULT_TOKEN

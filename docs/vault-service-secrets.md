@@ -2,7 +2,7 @@
 
 This runbook configures the **Dev EC2 API services** (`var.apis` in
 `dev/terraform.auto.tfvars`) to authenticate to the existing dev Vault. Prod's
-five ECS APIs use the separate AppRole and Secrets Manager design documented in
+six ECS APIs use the separate AppRole and Secrets Manager design documented in
 [the Prod runbook](prod-vault-service-secrets.md); Prod does not use EC2 host env
 files.
 
@@ -13,37 +13,44 @@ to match the application configuration contract.
 
 ## Layout and access boundaries
 
-For the current Dev API map, the generated resources are:
+For the current Dev API map, Terraform creates a separate read policy, AppRole
+and host env file for each API. Wallet and AGX each use their own matching
+logical path. Input Financing retains its legacy logical service name and
+singular `appsetting` suffix.
 
 | API | KV v2 path in Vault UI | Policy | AppRole | Host env file |
 |---|---|---|---|---|
-| `agx` | `kv/agx/staging/appsettings` | `dev-agx-read` | `dev-agx` | `/data/vault/services/agx.env` |
 | `nomaos` | `kv/nomaos/staging/appsettings` | `dev-nomaos-read` | `dev-nomaos` | `/data/vault/services/nomaos.env` |
 | `wallet` | `kv/wallet/staging/appsettings` | `dev-wallet-read` | `dev-wallet` | `/data/vault/services/wallet.env` |
 | `onboarding` | `kv/onboarding/staging/appsettings` | `dev-onboarding-read` | `dev-onboarding` | `/data/vault/services/onboarding.env` |
-| `input` | `kv/input/staging/appsettings` | `dev-input-read` | `dev-input` | `/data/vault/services/input.env` |
+| `input` | `kv/input-financing/staging/appsetting` | `dev-input-read` | `dev-input` | `/data/vault/services/input.env` |
 | `moneval` | `kv/moneval/staging/appsettings` | `dev-moneval-read` | `dev-moneval` | `/data/vault/services/moneval.env` |
 | `serviceprovider` | `kv/serviceprovider/staging/appsettings` | `dev-serviceprovider-read` | `dev-serviceprovider` | `/data/vault/services/serviceprovider.env` |
+| `agx` | `kv/agx/staging/appsettings` | `dev-agx-read` | `dev-agx` | `/data/vault/services/agx.env` |
 
-The policies use the KV v2 API paths
-`kv/data/<service>/staging/appsettings` and its descendants, with **read only**
-capability. They grant no KV list or write access, no access to another service's
-data, and no general `sys/*` or `auth/*` access. The only auth paths are `auth/token/renew-self`,
-`auth/token/lookup-self` and `auth/token/revoke-self`, so an app can manage only
-its own token while `token_no_default_policy` stays enabled. The human Vault
-operator policy remains separate. If an application needs KV metadata or list
-operations, review and add only the specific capability it needs.
+The policy for each service grants `read` only on that service's KV v2 data
+path (`kv/data/<logical-secret-path>`) and descendants. Wallet and Nomaos
+have distinct AppRoles and policies. AGX also has its own isolated read policy.
+No service can list or write KV data or read another service's path. The only
+auth paths are `auth/token/renew-self`, `auth/token/lookup-self` and
+`auth/token/revoke-self`; the human Vault operator policy remains separate.
 
-Each generated `.env` contains `VAULT_ADDR`, `VAULT_KV_MOUNT`,
-`VAULT_SECRET_PATH`, `VAULT_ROLE_ID` and `VAULT_SECRET_ID`. For `nomaos`,
-`VAULT_SECRET_PATH` is the full UI/config path `kv/nomaos/staging/appsettings`;
-KV v2 API access uses `kv/data/nomaos/staging/appsettings`. The AppRole token has
-a 1-hour TTL and a 24-hour maximum TTL. Its SecretID is valid for one year to
-support host restarts and blue/green slots, and can be explicitly rotated. The
-service env file is owned by `root:docker` with mode `0640`; the directory is
-`root:docker` mode `0750`. It is stored on the dedicated encrypted Vault EBS
-volume, so it survives EC2 replacement with that volume. EBS snapshots include
-these AppRole credentials too—restrict snapshot and volume access accordingly.
+Each generated `.env` contains the legacy `VAULT_*` settings and the standard
+.NET `Vault__*` settings. `VAULT_SECRET_PATH` and `Vault__SecretPath` contain
+the path *inside* the `kv` mount (without the `kv/` prefix); `Vault__Path`
+contains the combined mount and secret path for Onboarding's
+`Vault:Path` binding. The script writes `Vault__Enabled=true` only after the
+AppRole has been configured. M&E's code requires Base64-encoded UTF-8 AppRole
+RoleID and SecretID values, so only its two credential values are Base64-encoded
+in its env file. The other APIs use raw AppRole IDs.
+
+AppRole tokens have a 1-hour TTL and a 24-hour maximum TTL. SecretIDs are valid
+for one year to support host restarts and blue/green slots, and can be explicitly
+rotated. The service env files are owned by `root:docker` with mode `0640`;
+the directory is `root:docker` mode `0750`. They are stored on the dedicated
+encrypted Vault EBS volume, so they survive EC2 replacement with that volume.
+EBS snapshots include these AppRole credentials too—restrict snapshot and
+volume access accordingly.
 
 Compose-managed APIs and Vault already share the Compose network. The
 independently deployed blue/green slots use the external `nomaos_edge` network;
@@ -51,10 +58,8 @@ a small post-Compose hook attaches the existing Vault container there with the
 `vault` DNS alias, so policy/config refreshes do not recreate Vault just to add a
 network. Services use `http://vault:8200` on the private Docker network; port
 8200 remains loopback-bound on the EC2 host and is not opened in the security
-group.
-Do not publish the service env files to the host-config S3 bucket, Git,
-Terraform state, CI output or application logs. Docker access is root-equivalent,
-and a process environment is visible to host administrators.
+group. Do not publish service env files to the host-config S3 bucket, Git,
+Terraform state, CI output or application logs.
 
 ## Provision AppRoles and env files
 
@@ -117,8 +122,8 @@ bash /opt/agrovesto/scripts/write-vault-service-secret.sh wallet /run/wallet-sec
 ```
 
 The helper rejects files readable by group/other, rejects unknown service names,
-wraps the object for KV v2, writes to
-`kv/data/<service>/staging/appsettings`, and suppresses the Vault response body. Remove the temporary JSON file using the approved local
+wraps the object for KV v2, writes to the mapped service path (for
+example `kv/data/wallet/staging/appsettings` for Wallet), and suppresses the Vault response body. Remove the temporary JSON file using the approved local
 handling process after a successful write. Never type real secret values in the
 command itself or commit the JSON file.
 
@@ -133,12 +138,12 @@ command itself or commit the JSON file.
   slot; the reference implementation is
   [`docs/examples/deploy.sh`](examples/deploy.sh). Redeploy each API after its
   KV payload and env file are ready.
-- The app should authenticate using `VAULT_ROLE_ID` and `VAULT_SECRET_ID`, then
-  read the full `VAULT_SECRET_PATH` (for example
-  `kv/nomaos/staging/appsettings`) using its KV v2 client. The Compose services
-  also receive `Vault__SecretPath`, the .NET environment-variable mapping for
-  the JSON key `Vault:SecretPath`. The blue/green app compose file must pass this
-  variable through from the deployment wrapper. If the application reads Vault
+- The app should authenticate using its service's `VAULT_ROLE_ID` and
+  `VAULT_SECRET_ID`, then read `VAULT_SECRET_PATH` inside the `kv` mount using
+  its KV v2 client. The Compose services also receive `Vault__SecretPath`; the
+  Onboarding service additionally receives combined `Vault__Path`. The
+  blue/green deployment wrapper must load and pass through the complete
+  service env file before creating a slot. If the application reads Vault
   dynamically after startup, it must renew or reauthenticate before its 24-hour
   maximum token TTL. Do not log the env values, Vault response, token, connection
   strings or secret data.

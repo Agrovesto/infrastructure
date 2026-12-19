@@ -16,8 +16,8 @@ print's Infracost's own table and then adds the costs Infracost cannot see
 | Project | Path | Account | What it is |
 | --- | --- | --- | --- |
 | bootstrap | `bootstrap/` | prod `221434544570` | state bucket, lifecycle rules, GitHub OIDC deploy role |
-| dev | `dev/` | dev `353833416626` | EC2 app host, EBS disks, Elastic IP, 2 Amplify apps, 5 ECR repos, backup bucket |
-| prod app | `prod/` | prod `221434544570` | 5 API Fargate services + Vault, RDS SQL Server Express, ALB, NAT gateway, ECR, EFS, log groups, flow logs, 2 Route53 zones |
+| dev | `dev/` | dev `353833416626` | Scheduled EC2 app host, five EBS volumes, Elastic IP, 2 Amplify apps, 6 ECR repos, S3 backups |
+| prod app | `prod/` | prod `221434544570` | 5 API Fargate services + Vault, RDS SQL Server Express, ALB, NAT gateway, Amazon MQ RabbitMQ, ECR, EFS, log groups, flow logs, 2 Route53 zones |
 | monitoring | `monitoring/` | prod `221434544570` | Prometheus, Loki, Tempo, Grafana, the `edge` task (Alloy + Alertmanager + blackbox + Pushgateway), 4 scheduled tasks, 2 buckets, EFS, Cloud Map |
 
 The monitoring stack is in the prod account and shares prod's Terraform state
@@ -67,10 +67,10 @@ from `infracost-usage/<project>.yml`; the important ones:
 | Assumption | Value | Where |
 | --- | --- | --- |
 | dev host runs 08:00–20:00 Mon–Fri, not 24/7 | `monthly_hrs: 260` | `infracost-usage/dev.yml` |
-| dev disks | 50 GB root + 50 GB gp3 data | `dev.yml` (root from the instance block) |
-| dev storage and images | ~3 GB of backups, 5 × 200 MB ECR repos | `dev.yml` |
+| dev disks | 50 GB root + 50 GB MSSQL + 20 GB Vault + 20 GB logging + 20 GB SonarQube = 160 GB gp3 | Dev Terraform variables |
+| dev storage and images | ~3 GB of backups, 6 × 200 MB ECR repos | `dev.yml` |
 | prod traffic | ~50 GB/month egress and NAT, ~2 LCU-hours on the ALB | `infracost-usage/prod.yml` |
-| prod logs | 3 GB/month ingested (5 services, Vault, flow logs), 30-day retention | `prod.yml` |
+| prod logs | 3 GB/month ingested (6 services, Vault, flow logs), 30-day retention | `prod.yml` |
 | prod DNS | ~20k queries per record | `prod.yml` |
 | monitoring EFS | 25 GB, deliberately all in Standard | `infracost-usage/monitoring.yml` |
 | monitoring logs | ~1 GB/month ingested | `monitoring.yml` |
@@ -83,18 +83,18 @@ that Infracost would otherwise apply.
 
 ## What Infracost cannot price
 
-Infracost only prices resources in its price list, so five real costs in this
-stack are invisible to it. `infracost-extras.json` itemises them and
+Infracost does not price every usage line in these stacks. The following
+unpriced items are itemised in `infracost-extras.json`, and
 `scripts/infracost.sh` adds them to the total:
 
 | Item | Monthly |
 | --- | ---: |
 | monitoring Fargate batch tasks (collector, SQL Server metrics, CUR budget, monthly report) | $3.08 |
 | monitoring Cloud Map private namespace + lookups | $0.60 |
-| in-use public IPv4 addresses (dev Elastic IP, NAT gateway, ALB) | $10.95 |
+| in-use public IPv4 addresses (Dev EIP, Prod NAT EIP, two ALB AZ addresses) | $14.60 |
 | prod internet egress (~50 GB) | $4.50 |
 | Amplify (2 dev apps), SES, EventBridge rules and Scheduler, CUR definition, KMS requests | $0.00 (free tier at this volume) |
-| **Extras subtotal** | **$19.13** |
+| **Extras subtotal** | **$22.78** |
 
 Why each one is missing:
 
@@ -104,9 +104,10 @@ Why each one is missing:
 * **Cloud Map** — `aws_service_discovery_*` has no pricing entry. AWS bills the
   private hosted zone at $0.50/month; ECS service-discovery registrations are
   free, only lookups and DNS queries cost extra.
-* **Public IPv4** — Infracost's `aws_eip` only charges the idle-address usage
-  type, so an attached Elastic IP, a NAT gateway's address and an ALB's address
-  all read as free. AWS has charged every in-use public IPv4 since 2024.
+* **Public IPv4** — the usage file has one Dev Elastic IP, one Prod NAT EIP,
+  and the internet-facing ALB spans two public subnets/AZs. That is four in-use
+  addresses at $0.005/hour each. AWS bills both in-use and idle public IPv4
+  addresses at this rate.
 * **Egress** — data transfer out is metered against the account, not against a
   Terraform resource, so there is nothing for Infracost to attach it to.
 * **Amplify, SES, EventBridge Scheduler, CUR** — not in the price list at all;
@@ -136,19 +137,74 @@ Why each one is missing:
   entry that is not in `infracost-extras.json`: if you add a resource type that
   Infracost skips, add a line there, or the report will quietly understate it.
 
-## Expected shape of a clean run
+## Latest PR Infracost baseline and monthly extras
 
-With the stack as committed (monitoring after the edge consolidation), a full
-run should look roughly like this — treat it as a sanity check, not a target:
+The latest pull-request Infracost run on the current Terraform configuration
+reported **$41.19 for Dev** and **$397.67 for the Prod application root**.
+These exclude costs not represented by the Terraform resource model, such as
+in-use public IPv4 addresses and internet egress. Monitoring is a separate
+Terraform root and is estimated independently below.
 
-| Project | Expected |
+### Dev — approximately $44.84/month
+
+| Component | Approx. monthly USD | Basis |
+| --- | ---: | --- |
+| Terraform-priced Dev stack | $41.19 | Latest Infracost PR output; 7 API services, EC2, 160 GB gp3, ECR/S3/KMS resources |
+| Dev Elastic IP | $3.65 | One public IPv4 × $0.005/hour × 730 hours |
+| **Dev estimate** | **$44.84** | Before snapshot growth, unmodelled image storage, CPU-credit or traffic overages |
+
+The `t3.large` host is scheduled off outside 08:00–20:00 Monday–Friday
+(260 billable instance hours in the usage model), but EBS volumes and the
+Elastic IP remain billable around the clock. EBS storage remains billable while
+the instance is stopped. The Dev Infracost report currently estimates 7 ECR
+repositories, but the ECR storage price is not available in the price list and
+should be checked against Cost Explorer.
+
+### Prod application — approximately $162.64–167.14/month
+
+| Component | Approx. monthly USD | Basis |
+| --- | ---: | --- |
+| Six API Fargate tasks + Vault | $63.07 | Seven tasks at 0.25 vCPU / 0.5 GB, always on |
+| NAT Gateway | $37.44 | One retained gateway, 730 hours plus 50 GB processed |
+| RDS SQL Server Express + storage | $23.14 | Single-AZ `db.t3.micro`, 50 GB gp2 |
+| Application Load Balancer | $18.41 | Base hours plus low-traffic LCU assumption |
+| Other Terraform-priced resources | $9.63 | Remaining DNS, alarms, KMS, secrets, logs, storage and S3 resources |
+| Prod public IPv4 addresses | $10.95 | NAT EIP plus public ALB addresses |
+| Internet egress | $0–4.50 | 50 GB planning volume; depends on account-wide free-tier use |
+| **Prod estimate** | **$162.64–167.14** | RabbitMQ removed; NAT retained |
+
+The prior Production Infracost total was $397.67/month. Removing the RabbitMQ broker
+($222.58), its fixed 200 GB EBS volume ($22.00), dedicated KMS key ($1.00), and
+broker credential secret ($0.40) reduces the projected Terraform-priced baseline
+to approximately **$151.69/month**. Adding the unchanged public IPv4 and egress
+allowances gives the estimate above. The NAT Gateway, its EIP and the private
+subnet default routes remain configured.
+
+RabbitMQ is removed from the Production Terraform configuration, including its
+broker, password generation, admin secret, KMS key, security groups, output,
+variable, cost-usage assumption and tests. The next Terraform apply will plan to
+destroy the broker and its associated resources. Drain/export any messages and
+confirm there are no publishers, consumers or external integrations before
+applying. This PR does not run a production apply.
+
+The AGX ECS task currently uses the same echo-server bootstrap placeholder as
+the other Prod services. Replace the placeholder image before routing production
+traffic; do not treat the placeholder as a live application.
+
+### Monitoring — approximately $99.89/month
+
+The latest Monitoring Infracost PR run reports **$96.21/month** for the Terraform root. Its five always-on Fargate services (Edge/Alloy, Grafana, Loki, Prometheus and Tempo) cost about $90.10/month in total. The 25 GB one-zone EFS volume adds $4.40; the monitoring KMS key adds $1.00; CloudWatch logs, S3 configuration/CUR buckets and DNS queries make up the small remainder. Add about $3.08 for scheduled collector/SQL metrics/budget tasks and $0.60 for Cloud Map's private namespace and DNS lookups, giving **$99.89/month**. This remains a Prod-account cost even though it is not part of the `prod/` Terraform root.
+
+| Environment grouping | Approx. monthly USD |
 | --- | ---: |
-| bootstrap | ~$0.10–0.20 |
-| dev | ~$21 (plus $3.65 of IPv4 in extras) |
-| prod app | ~$140–150 (plus $7.30 of IPv4 and $4.50 of egress) |
-| monitoring | ~$85–90 (plus ~$3.70 of batch tasks and Cloud Map) |
-| **Combined** | **~$270** |
+| Dev | $44.84 |
+| Prod application, without RabbitMQ and with NAT retained | $162.64–167.14 |
+| Monitoring (separate root in Prod account) | $99.89 |
+| **Combined** | **$307.37–311.87** |
 
-The narrative estimate in the root `README.md` and the earlier model land at
-~$290 for the pre-consolidation stack; the difference is the ~$16/month the edge
-task saves and Amplify sitting inside its free tier.
+These are planning estimates, not a live AWS bill. They use the latest CI
+Infracost output and the manual extras listed in `infracost-extras.json`.
+They exclude unmodelled Rekognition API volume, image storage not priced by
+Infracost, snapshot growth, non-planned data transfer, and account-specific
+discounts. Run `./scripts/infracost.sh` with a valid `INFRACOST_API_KEY` and
+compare the result with AWS Cost Explorer before changing production resources.

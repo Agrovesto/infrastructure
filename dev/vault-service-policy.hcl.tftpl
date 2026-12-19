@@ -1,12 +1,12 @@
 # Per-service KV v2 policy. The KV paths are read-only; the self-token paths
 # allow the application to renew, inspect or revoke only its own Vault token.
-# The Vault UI path is ${kv_mount}/${service}/${path_environment}/appsettings;
+# The Vault UI path is ${kv_mount}/${secret_path};
 # KV v2 stores values behind the /data API path. No listing or secret writes.
-path "${kv_mount}/data/${service}/${path_environment}/appsettings" {
+path "${kv_mount}/data/${secret_path}" {
   capabilities = ["read"]
 }
 
-path "${kv_mount}/data/${service}/${path_environment}/appsettings/*" {
+path "${kv_mount}/data/${secret_path}/*" {
   capabilities = ["read"]
 }
 
