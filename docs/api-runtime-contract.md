@@ -42,7 +42,11 @@ Moneval as a different service identity between the app and infrastructure.
 ## Vault contract
 
 * .NET configuration key: Vault:SecretPath (environment variable
-  Vault__SecretPath).
+  Vault__SecretPath). The value is the logical path relative to the KV mount,
+  for example wallet/prod/appsettings; it must not repeat the kv/ mount prefix.
+* VAULT_KV_MOUNT carries the mount name (kv) separately. VAULT_SECRET_PATH
+  carries only the logical path. This matches the Wallet, Onboarding and Input
+  configuration resolvers and the Moneval VaultOptions contract.
 * Runtime credentials: VAULT_ROLE_ID and VAULT_SECRET_ID, injected from the
   per-service credential secret; never bake AppRole credentials into images,
   Terraform variables, user data, or logs.

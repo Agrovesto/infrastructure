@@ -75,10 +75,10 @@ resource "aws_ecs_task_definition" "services" {
         ] : [],
         var.vault_secrets_enabled ? [
           { name = "VAULT_KV_MOUNT", value = local.vault_kv_mount },
-          { name = "VAULT_SECRET_PATH", value = local.vault_service_paths[each.key] },
+          { name = "VAULT_SECRET_PATH", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") },
           { name = "VAULT_AUTH_METHOD", value = "approle" },
           # .NET configuration mapping for { "Vault": { "SecretPath": "..." } }.
-          { name = "Vault__SecretPath", value = local.vault_service_paths[each.key] }
+          { name = "Vault__SecretPath", value = trimprefix(local.vault_service_paths[each.key], "${local.vault_kv_mount}/") }
         ] : [],
         # OpenTelemetry, sent to Alloy in the monitoring stack's edge task and
         # fanned out to Tempo (traces), Prometheus (metrics) and Loki (logs).
