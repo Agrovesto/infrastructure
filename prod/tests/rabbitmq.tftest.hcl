@@ -84,6 +84,15 @@ run "private_single_broker" {
     )
     error_message = "Bootstrap credentials require a strong generated password and recoverable secret storage."
   }
+
+  assert {
+    condition = (
+      aws_mq_broker.rabbitmq[0].encryption_options[0].use_aws_owned_key == false &&
+      aws_mq_broker.rabbitmq[0].encryption_options[0].kms_key_id == aws_kms_key.rabbitmq[0].arn &&
+      aws_kms_key.rabbitmq[0].enable_key_rotation
+    )
+    error_message = "RabbitMQ must use the dedicated customer-managed KMS key with automatic rotation."
+  }
 }
 
 run "disabled" {
