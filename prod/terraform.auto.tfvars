@@ -71,6 +71,16 @@ services = {
     health_check_path = "/health/ready"
     environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5005" }
   }
+  agx = {
+    image             = "ealen/echo-server:latest"
+    port              = 5006
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "agx-api"
+    health_check_path = "/health/ready"
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5006" }
+  }
 }
 
 # --- OpenTelemetry (traces + metrics) ------------------------------------------
@@ -214,7 +224,6 @@ db_size_alarm_enabled = false
 #   # pipeline flips the active slot behind it, and its health checks use this
 #   # name. No separate deployment records like the old dev-api-test.
 #   "dev-service-api"         = "<dev EC2 Elastic IP>"
-#   "dev-agx-api"             = "<dev EC2 Elastic IP>"
 #   # dev-vault is already pointed manually; keep dev-mode Vault tunnel-only.
 #   # Once persistent Vault + OIDC is migrated, manage DNS deliberately here if desired.
 #   # The dev logging stack's Grafana (nginx vhost on the dev host). Without this
@@ -231,8 +240,6 @@ db_size_alarm_enabled = false
 #   "sonar"                    = "<dev EC2 Elastic IP>"
 # }
 # extra_cname_records = {
-#   # Once the agx frontend has a real build and publish_dns=true in dev:
-#   # "dev-agx" = "dev.<agx Amplify default domain>"
 #   "landing.dev"    = "dev.<landing Amplify default domain>"
 #   "onboarding.dev" = "dev.<onboarding Amplify default domain>"
 # }
@@ -288,12 +295,3 @@ public_subnet_map_public_ip       = true
 # Each address gets an AWS confirmation email; alerts start once it is clicked.
 alert_emails   = ["tech@agrovesto.com"]
 app_sns_topics = ["notifications"]
-
-# Private, single-node Amazon MQ. No infrastructure is created until apply.
-# Confirm engine/instance availability and cost in eu-west-1 before applying.
-# AMQP and management are private: only authorized ECS application services.
-rabbitmq = {
-  enabled        = true
-  engine_version = "4.2"
-  instance_type  = "mq.m7g.large"
-}
