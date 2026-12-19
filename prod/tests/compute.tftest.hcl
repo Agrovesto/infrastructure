@@ -210,7 +210,7 @@ run "task_definitions" {
   command = plan
 
   assert {
-    condition     = length(aws_ecs_task_definition.services) == 5
+    condition     = length(aws_ecs_task_definition.services) == 6
     error_message = "One task definition per service."
   }
 
@@ -350,7 +350,7 @@ run "services" {
   command = plan
 
   assert {
-    condition     = length(aws_ecs_service.services) == 5
+    condition     = length(aws_ecs_service.services) == 6
     error_message = "One ECS service per entry in var.services."
   }
 
@@ -403,7 +403,7 @@ run "services" {
   }
 
   assert {
-    condition     = local.vault_service_paths["wallet"] == "kv/nomaos/prod/appsettings"
+    condition     = local.vault_service_paths["wallet"] == "kv/wallet/prod/appsettings"
     error_message = "Prod Vault paths follow kv/<service>/prod/appsettings."
   }
 }
@@ -519,7 +519,7 @@ run "container_definitions_with_vault_secrets" {
   }
 
   assert {
-    condition     = contains([for e in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment : e.value if try(e.name, "") == "Vault__SecretPath"], "nomaos/prod/appsettings")
+    condition     = contains([for e in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment : e.value if try(e.name, "") == "Vault__SecretPath"], "wallet/prod/appsettings")
     error_message = "Each Vault-enabled ECS service receives its exact appsettings path through .NET configuration."
   }
 }
@@ -543,7 +543,7 @@ run "autoscaling" {
   command = plan
 
   assert {
-    condition     = length(aws_appautoscaling_target.services) == 5
+    condition     = length(aws_appautoscaling_target.services) == 6
     error_message = "One autoscaling target per service."
   }
 
@@ -573,7 +573,7 @@ run "autoscaling" {
   }
 
   assert {
-    condition     = length(aws_appautoscaling_policy.services) == 5
+    condition     = length(aws_appautoscaling_policy.services) == 6
     error_message = "One scaling policy per service."
   }
 
