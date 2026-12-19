@@ -1,6 +1,6 @@
 # Production ECS services: Vault paths and per-service AppRoles
 
-This runbook wires the five production API services to service-scoped KV v2
+This runbook wires the six production API services to service-scoped KV v2
 paths. Terraform exposes the path/access metadata and creates empty Secrets
 Manager containers for AppRole credentials; an operator initializes Vault,
 configures roles, and writes the real application payloads. No secret values or
@@ -12,7 +12,7 @@ The current production defaults resolve to:
 
 - **ECS cluster:** `agrovesto-prod` (`terraform output ecs_cluster_name`).
 - **Application ECS services:** `wallet`, `onboarding`, `input`, `moneval`,
-  `serviceprovider`.
+  `serviceprovider`, and `agx`.
 - **Vault ECS service:** `vault` when `enable_vault = true` (true by default).
 - `terraform output ecs_service_names` returns the service-name map; it includes
   `vault` when Vault is enabled.
@@ -28,19 +28,23 @@ rollback—not the CodeDeploy blue/green controller.
 Paths are deliberately mapped to each application's existing configuration
 contract. Dev uses the `staging` namespace; this Prod stack uses `prod`. Input
 Financing retains the legacy `input-financing` name and singular `appsetting`
-suffix, while Wallet reads the shared Nomaos settings document:
+suffix. Wallet and AGX each use their own dedicated service namespace:
 
 | ECS service | Vault UI / `Vault:SecretPath` | KV v2 API path | AppRole | Secrets Manager credential name |
 |---|---|---|---|---|
-| `wallet` | `kv/nomaos/prod/appsettings` | `kv/data/nomaos/prod/appsettings` | `prod-wallet` | `agrovesto-prod/wallet/vault-approle` |
+| `wallet` | `kv/wallet/prod/appsettings` | `kv/data/wallet/prod/appsettings` | `prod-wallet` | `agrovesto-prod/wallet/vault-approle` |
 | `onboarding` | `kv/onboarding/prod/appsettings` | `kv/data/onboarding/prod/appsettings` | `prod-onboarding` | `agrovesto-prod/onboarding/vault-approle` |
 | `input` | `kv/input-financing/prod/appsetting` | `kv/data/input-financing/prod/appsetting` | `prod-input` | `agrovesto-prod/input/vault-approle` |
 | `moneval` | `kv/moneval/prod/appsettings` | `kv/data/moneval/prod/appsettings` | `prod-moneval` | `agrovesto-prod/moneval/vault-approle` |
 | `serviceprovider` | `kv/serviceprovider/prod/appsettings` | `kv/data/serviceprovider/prod/appsettings` | `prod-serviceprovider` | `agrovesto-prod/serviceprovider/vault-approle` |
+| `agx` | `kv/agx/prod/appsettings` | `kv/data/agx/prod/appsettings` | `prod-agx` | `agrovesto-prod/agx/vault-approle` |
 
-There is currently no separate `nomaos` ECS service in Prod. The Wallet API
-uses `kv/nomaos/prod/appsettings` because that is the path its code reads; its
-AppRole and policy remain distinct from the Dev Nomaos API.
+There is no separate `nomaos` ECS service in Prod; Wallet uses its own
+`kv/wallet/prod/appsettings` path and AppRole. AGX is registered as a sixth ECS
+service and has its own AppRole and `kv/agx/prod/appsettings` path. Its current
+ECS image is the same echo-server bootstrap placeholder used by the other APIs;
+replace it with the real AGX API image before routing production traffic. The
+infrastructure does not create or migrate an AGX database as part of this PR.
 
 Each policy grants `read` only on that service's KV path and descendants. It
 also grants only self-token renew/lookup/revoke capabilities. `token_no_default_policy`
