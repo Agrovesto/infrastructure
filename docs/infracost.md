@@ -137,71 +137,81 @@ Why each one is missing:
   entry that is not in `infracost-extras.json`: if you add a resource type that
   Infracost skips, add a line there, or the report will quietly understate it.
 
-## Indicative monthly cost breakdown
+## Latest PR Infracost baseline and monthly extras
 
-The figures below are a manual, list-price estimate for `eu-west-1`, not an
-AWS bill forecast. Usage and account-wide free tiers change the result. They
-also separate the Prod application root from the separate Monitoring root.
+The latest pull-request Infracost run on the current Terraform configuration
+reported **$41.19 for Dev** and **$397.67 for the Prod application root**.
+These exclude costs not represented by the Terraform resource model, such as
+in-use public IPv4 addresses and internet egress. Monitoring is a separate
+Terraform root and is estimated independently below.
 
-### Dev — approximately $43–46/month
+### Dev — approximately $44.84/month
 
 | Component | Approx. monthly USD | Basis |
 | --- | ---: | --- |
-| `t3.large` EC2 host | $23.71 | 260 scheduled hours × $0.0912/hour |
-| gp3 EBS volumes | $14.08 | 160 GB × $0.088/GB-month (root, MSSQL, Vault, logging, SonarQube) |
+| Terraform-priced Dev stack | $41.19 | Latest Infracost PR output; 7 API services, EC2, 160 GB gp3, ECR/S3/KMS resources |
 | Dev Elastic IP | $3.65 | One public IPv4 × $0.005/hour × 730 hours |
-| Two customer-managed KMS keys | ~$2.00 | One for host secrets and one for Vault auto-unseal |
-| ECR, S3 backups/config and small request charges | ~$0.5–2.0 | Six small image repositories and low-volume storage/requests |
-| **Dev estimate** | **$43–46** | Before snapshot growth, unusual CPU-credit use, and traffic overages |
+| **Dev estimate** | **$44.84** | Before snapshot growth, unmodelled image storage, CPU-credit or traffic overages |
 
-The EC2 host is scheduled off outside 08:00–20:00 Monday–Friday, but its
-EBS volumes and Elastic IP remain billable around the clock. The 160 GB of EBS
-storage is also billable while the instance is stopped.
+The `t3.large` host is scheduled off outside 08:00–20:00 Monday–Friday
+(260 billable instance hours in the usage model), but EBS volumes and the
+Elastic IP remain billable around the clock. EBS storage remains billable while
+the instance is stopped. The Dev Infracost report currently estimates 7 ECR
+repositories, but the ECR storage price is not available in the price list and
+should be checked against Cost Explorer.
 
-### Prod application — approximately $375–410/month with RabbitMQ
+### Prod application — approximately $408.62–413.12/month
 
 | Component | Approx. monthly USD | Basis |
 | --- | ---: | --- |
-| Six ARM64 Fargate tasks | ~$43 | Five API tasks plus one Vault task; each 0.25 vCPU / 0.5 GB, always on |
-| NAT Gateway | ~$37 | 730 hours plus approximately 50 GB processed |
-| Application Load Balancer | ~$30 | Base hours plus the low-traffic LCU assumption |
-| RDS SQL Server Express + storage | ~$20–30 | Single-AZ `db.t3.micro`, 50 GB gp2; SQL Server rate depends on edition/region |
-| Amazon MQ RabbitMQ | ~$220–245 | `mq.m7g.large`, single instance; includes approximately 200 GB EBS storage |
-| EFS, KMS, Secrets Manager, ECR, Route 53 and logs | ~$10–20 | Low-volume planning allowance |
+| Six API Fargate tasks + Vault | $63.07 | Seven tasks at 0.25 vCPU / 0.5 GB, always on |
+| NAT Gateway | $37.44 | 730 hours plus 50 GB processed |
+| RDS SQL Server Express + storage | $23.14 | Single-AZ `db.t3.micro`, 50 GB gp2 |
+| Application Load Balancer | $18.41 | Base hours plus current low-traffic LCU assumption |
+| Amazon MQ RabbitMQ broker | $222.58 | `mq.m7g.large`, single-instance, 730 hours |
+| Amazon MQ EBS storage | $22.00 | 200 GB × $0.11/GB-month; explicit in `infracost-usage/prod.yml` |
+| Other Terraform-priced resources | $11.03 | Remaining amount in the $397.67 Infracost total |
 | Prod public IPv4 addresses | $10.95 | NAT EIP plus two public ALB AZ addresses |
-| Internet egress | $0–4.50 | 50 GB planning volume; depends on account-wide free-tier consumption |
-| **Prod application estimate** | **$375–410** | Includes the Amazon MQ broker |
+| Internet egress | $0–4.50 | 50 GB planning volume; depends on account-wide free-tier use |
+| **Prod estimate** | **$408.62–413.12** | Includes the six API services, Vault and RabbitMQ |
 
-AWS's published Amazon MQ example gives a US East `mq.m7g.large` rate of
-$0.2734 per broker-hour and $0.10/GB-month for EBS; a 200 GB single-instance
-volume makes that roughly $220/month before regional variation and transfer.
-The actual Ireland rate should be confirmed in the AWS Pricing Calculator or
-Cost Explorer. Amazon MQ bills both broker instance time and provisioned
-storage. [AWS Amazon MQ pricing](https://aws.amazon.com/amazon-mq/pricing/)
+The current Infracost output prices the single-instance RabbitMQ broker at
+$222.58/month and its fixed 200 GB EBS volume at $22/month. The broker plus
+storage is therefore **$244.58/month**. The 200 GB storage assumption is set
+explicitly in `infracost-usage/prod.yml`; smaller configurable volumes apply
+to M7g cluster deployments, not this single-instance mode. See
+[AWS Amazon MQ pricing](https://aws.amazon.com/amazon-mq/pricing/) and
+[Amazon MQ instance types](https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/rmq-broker-instance-types.html).
 
-Without the Prod RabbitMQ broker, the Prod application stack is roughly
-$155–165/month under these assumptions. Do not switch it off until the team
-has checked queue depth, consumer connections, publishers, and external
-integrations, and taken any required message/data export. Its Terraform
-lifecycle is deliberately protected against accidental deletion.
+Without the RabbitMQ broker, the Prod application estimate falls by about
+$244.58 to approximately **$164.04–168.54/month including public IPv4 and the
+same egress allowance**. Do not disable or destroy it until the team has checked
+queue depth, client connections, publishers, external integrations, and any
+messages that need export. Its Terraform lifecycle is deliberately protected
+against accidental deletion.
 
-### Monitoring — approximately $89–94/month
+The AGX ECS task currently uses the same echo-server bootstrap placeholder as
+the other Prod services. The baseline prices its compute even though the real
+AGX business API image is not yet wired. Replace the placeholder image before
+routing production traffic; do not treat the placeholder as a live application.
 
-The separate `monitoring/` root is approximately $85–90/month in the Infracost
-model, plus ~$3.68 of scheduled collector tasks and Cloud Map namespace/lookups.
-This remains a Prod-account cost even though it is not part of the `prod/`
-Terraform root.
+### Monitoring — approximately $88.68–93.68/month
+
+The separate `monitoring/` root is approximately $85–90/month in the existing
+Infracost model, plus ~$3.68 of scheduled collector tasks and Cloud Map
+namespace/lookups. This remains a Prod-account cost even though it is not part
+of the `prod/` Terraform root.
 
 | Environment grouping | Approx. monthly USD |
 | --- | ---: |
-| Dev | $43–46 |
-| Prod application, including RabbitMQ | $375–410 |
-| Monitoring (separate root in Prod account) | $89–94 |
-| **Combined** | **$507–550** |
+| Dev | $44.84 |
+| Prod application, including RabbitMQ | $408.62–413.12 |
+| Monitoring (separate root in Prod account) | $88.68–93.68 |
+| **Combined** | **$542.14–551.64** |
 
-This is an estimate from the repository's current sizing and published prices,
-not a completed Infracost run. Run `./scripts/infracost.sh` with a valid
-`INFRACOST_API_KEY` to refresh the Terraform-backed breakdown, then compare it
-with AWS Cost Explorer. Infracost supports `aws_mq_broker`, so the RabbitMQ
-broker should be included by the normal report rather than added as a manual
-extra. [Infracost AWS resource support](https://www.infracost.io/docs/supported_resources/aws/)
+These are planning estimates, not a live AWS bill. They use the latest CI
+Infracost output and the manual extras listed in `infracost-extras.json`.
+They exclude unmodelled Rekognition API volume, image storage not priced by
+Infracost, snapshot growth, non-planned data transfer, and account-specific
+discounts. Run `./scripts/infracost.sh` with a valid `INFRACOST_API_KEY` and
+compare the result with AWS Cost Explorer before changing production resources.
