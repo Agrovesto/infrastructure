@@ -99,6 +99,16 @@ variables {
       host_port = 5005
       subdomain = "dev-service-api"
     }
+    agx = {
+      image         = "public.ecr.aws/nginx/nginx:alpine"
+      host_port     = 5006
+      subdomain     = "dev-agx-api"
+      tls_via_caddy = true
+      blue_green = {
+        blue_port  = 5019
+        green_port = 5020
+      }
+    }
   }
 
   amplify_apps = {
