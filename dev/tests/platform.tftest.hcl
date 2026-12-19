@@ -643,9 +643,8 @@ run "rekognition" {
 
   assert {
     condition = (
-      strcontains(aws_iam_role_policy.app_rekognition.policy, "sns:GetTopicAttributes") &&
-      strcontains(aws_iam_role_policy.app_rekognition.policy, "sns:Publish") &&
-      strcontains(aws_iam_role_policy.app_rekognition.policy, aws_sns_topic.rekognition_video.arn)
+      local.rekognition_video_outbox_topic_statement.Action == ["sns:GetTopicAttributes", "sns:Publish"] &&
+      local.rekognition_video_outbox_topic_statement.Resource == aws_sns_topic.rekognition_video.arn
     )
     error_message = "The EC2 app role can inspect and publish only to the Rekognition video outbox topic."
   }
