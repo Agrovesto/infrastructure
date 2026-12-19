@@ -101,7 +101,7 @@ output "vault_service_access" {
     services = {
       for service in local.vault_service_names :
       service => {
-        secret_path = "${local.vault_kv_mount}/${service}/${local.vault_path_environment}/appsettings"
+        secret_path = "${local.vault_kv_mount}/${local.vault_service_secret_paths[service]}"
         policy      = "${var.environment}-${service}-read"
         approle     = "${var.environment}-${service}"
         env_file    = "${local.vault_service_env_dir}/${service}.env"
