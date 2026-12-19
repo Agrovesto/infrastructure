@@ -57,6 +57,107 @@ data "aws_iam_policy_document" "deploy_assume" {
   }
 }
 
+# --- Read-only Terraform plan role trust and permissions ----------------------
+
+data "aws_iam_policy_document" "plan_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [local.oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = var.plan_github_sub_patterns
+    }
+  }
+}
+
+# ReadOnlyAccess supplies Describe/List/Get APIs used to refresh resources.
+# These guardrails prevent PR plans from reading application secrets or
+# arbitrary S3 data/backups. Only state and non-secret config objects are read.
+data "aws_iam_policy_document" "plan_state" {
+  statement {
+    sid       = "ReadTerraformStateBucket"
+    actions   = ["s3:GetBucketLocation", "s3:ListBucket"]
+    resources = ["arn:aws:s3:::${local.state_bucket_name}"]
+  }
+
+  statement {
+    sid       = "ReadTerraformState"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = [
+      "arn:aws:s3:::${local.state_bucket_name}/${var.state_object_key}",
+      "arn:aws:s3:::${local.state_bucket_name}/${var.state_workspace_key_prefix}/*/${var.state_object_key}"
+    ]
+  }
+
+  # Plans take a short-lived S3 lock. The role may change lock files only,
+  # never the actual state snapshot.
+  statement {
+    sid       = "ManageTerraformLockFiles"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      "arn:aws:s3:::${local.state_bucket_name}/${var.state_object_key}.tflock",
+      "arn:aws:s3:::${local.state_bucket_name}/${var.state_workspace_key_prefix}/*/${var.state_object_key}.tflock"
+    ]
+  }
+
+  statement {
+    sid       = "DenyApplicationSecretReads"
+    effect    = "Deny"
+    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:BatchGetSecretValue"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid     = "DenyUnapprovedS3ObjectReads"
+    effect  = "Deny"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
+    not_resources = concat(
+      ["arn:aws:s3:::${local.state_bucket_name}/*"],
+      var.plan_s3_object_arns
+    )
+  }
+
+  statement {
+    sid     = "DenyUnapprovedSecureParameterReads"
+    effect  = "Deny"
+    actions = [
+      "ssm:GetParameter",
+      "ssm:GetParameters",
+      "ssm:GetParametersByPath",
+      "ssm:GetParameterHistory"
+    ]
+    not_resources = var.plan_ssm_parameter_arns
+  }
+
+  # Decryption is allowed only when S3 or SSM retrieves data already allowed
+  # above. The plan role cannot call KMS directly.
+  statement {
+    sid       = "DecryptApprovedStateAndParameters"
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values = [
+        "s3.${var.aws_region}.amazonaws.com",
+        "ssm.${var.aws_region}.amazonaws.com"
+      ]
+    }
+  }
+}
 # --- Deploy role permissions (scoped-but-generous) -------------------------------
 #
 # The role is assumed by GitHub Actions to run `terraform plan/apply` on the
