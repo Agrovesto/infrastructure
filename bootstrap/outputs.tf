@@ -12,6 +12,11 @@ output "deploy_role_arn" {
   description = "Goes into the AWS_ROLE_ARN_PROD GitHub secret"
 }
 
+output "plan_role_arn" {
+  value       = aws_iam_role.plan.arn
+  description = "Store as AWS_PLAN_ROLE_ARN_DEV or AWS_PLAN_ROLE_ARN_PROD; used only by read-only Terraform plan jobs"
+}
+
 output "oidc_provider_arn" {
   value       = local.oidc_provider_arn
   description = "The GitHub Actions OIDC provider in this account"
@@ -34,7 +39,7 @@ output "next_steps" {
        (or: repo Settings > Secrets and variables > Actions > New repository secret
         name AWS_ROLE_ARN_PROD, value ${aws_iam_role.deploy.arn})
 
-    3. Install the workflow and let CI do the rest:
+    3. Store the read-only plan role ARN as the matching Actions secret:\n\n         gh secret set ${var.environment == "dev" ? "AWS_PLAN_ROLE_ARN_DEV" : "AWS_PLAN_ROLE_ARN_PROD"} --body "${aws_iam_role.plan.arn}"\n\n       This role can read the stack state and approved config objects and can\n       manage only Terraform lock files. It cannot apply infrastructure changes.\n\n    4. Install the workflow and let CI do the rest:
 
          cp ../prod.workflow.yml ../.github/workflows/prod.yml
          git add ../.github/workflows/prod.yml ../prod/versions.tf && \
