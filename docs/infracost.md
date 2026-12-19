@@ -70,7 +70,7 @@ from `infracost-usage/<project>.yml`; the important ones:
 | dev disks | 50 GB root + 50 GB MSSQL + 20 GB Vault + 20 GB logging + 20 GB SonarQube = 160 GB gp3 | Dev Terraform variables |
 | dev storage and images | ~3 GB of backups, 6 × 200 MB ECR repos | `dev.yml` |
 | prod traffic | ~50 GB/month egress and NAT, ~2 LCU-hours on the ALB | `infracost-usage/prod.yml` |
-| prod logs | 3 GB/month ingested (5 services, Vault, flow logs), 30-day retention | `prod.yml` |
+| prod logs | 3 GB/month ingested (6 services, Vault, flow logs), 30-day retention | `prod.yml` |
 | prod DNS | ~20k queries per record | `prod.yml` |
 | monitoring EFS | 25 GB, deliberately all in Standard | `infracost-usage/monitoring.yml` |
 | monitoring logs | ~1 GB/month ingested | `monitoring.yml` |
@@ -195,19 +195,19 @@ the other Prod services. The baseline prices its compute even though the real
 AGX business API image is not yet wired. Replace the placeholder image before
 routing production traffic; do not treat the placeholder as a live application.
 
-### Monitoring — approximately $88.68–93.68/month
+### Monitoring — approximately $99.89/month
 
-The separate `monitoring/` root is approximately $85–90/month in the existing
-Infracost model, plus ~$3.68 of scheduled collector tasks and Cloud Map
-namespace/lookups. This remains a Prod-account cost even though it is not part
-of the `prod/` Terraform root.
+The latest Monitoring Infracost PR run reports **$96.21/month** for the
+Terraform root. Add ~$3.08 of scheduled collector tasks and $0.60 for Cloud Map
+namespace/lookups, for an estimated **$99.89/month**. This remains a Prod-account
+cost even though it is not part of the `prod/` Terraform root.
 
 | Environment grouping | Approx. monthly USD |
 | --- | ---: |
 | Dev | $44.84 |
 | Prod application, including RabbitMQ | $408.62–413.12 |
-| Monitoring (separate root in Prod account) | $88.68–93.68 |
-| **Combined** | **$542.14–551.64** |
+| Monitoring (separate root in Prod account) | $99.89 |
+| **Combined** | **$553.35–557.85** |
 
 These are planning estimates, not a live AWS bill. They use the latest CI
 Infracost output and the manual extras listed in `infracost-extras.json`.
