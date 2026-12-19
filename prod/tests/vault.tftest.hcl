@@ -239,7 +239,8 @@ run "vault_paths_match_application_contracts" {
     condition = (
       local.vault_service_paths["onboarding"] == "kv/onboarding/prod/appsettings" &&
       local.vault_service_paths["input"] == "kv/input-financing/prod/appsetting" &&
-      local.vault_service_paths["wallet"] == "kv/nomaos/prod/appsettings" &&
+      local.vault_service_paths["wallet"] == "kv/wallet/prod/appsettings" &&
+      local.vault_service_paths["agx"] == "kv/agx/prod/appsettings" &&
       local.vault_service_paths["moneval"] == "kv/moneval/prod/appsettings"
     )
     error_message = "Prod Vault paths must match each API's existing configuration contract."
