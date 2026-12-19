@@ -196,15 +196,11 @@ run "vault_paths_match_application_contracts" {
     condition = (
       local.vault_service_secret_paths["onboarding"] == "onboarding/staging/appsettings" &&
       local.vault_service_secret_paths["input"] == "input-financing/staging/appsetting" &&
-      local.vault_service_secret_paths["wallet"] == "nomaos/staging/appsettings" &&
+      local.vault_service_secret_paths["wallet"] == "wallet/staging/appsettings" &&
+      local.vault_service_secret_paths["agx"] == "agx/staging/appsettings" &&
       local.vault_service_secret_paths["moneval"] == "moneval/staging/appsettings"
     )
     error_message = "Dev Vault paths must match each API's existing configuration contract."
-  }
-
-  assert {
-    condition     = !contains(keys(var.apis), "agx")
-    error_message = "The Dev API inventory must not recreate the retired AGX service."
   }
 
   assert {
