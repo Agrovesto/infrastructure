@@ -13,7 +13,6 @@ deploy_role_name = "nomaos-dev-github-terraform" # the role in the AWS_ROLE_ARN_
 github_sub_patterns = [
   "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/main",
   "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/dev",
-  "repo:Agrovesto@101108012/infrastructure@1360104538:pull_request",
   # Apply jobs run in the "dev" GitHub Environment, which changes the sub claim
   "repo:Agrovesto@101108012/infrastructure@1360104538:environment:dev",
 ]
@@ -31,3 +30,18 @@ import_deploy_policy = false
 state_lifecycle_rule_id  = "retention-and-incomplete-uploads"
 state_noncurrent_days    = 365
 state_bucket_kms_key_arn = "arn:aws:kms:eu-west-1:353833416626:key/31f57b1f-cbde-4aa6-8c6e-18e129c80fb6"
+
+# The PR plan role is read-only. Only devops PRs/pushes and dev pushes may assume it.
+plan_role_name = "nomaos-dev-github-plan"
+plan_github_sub_patterns = [
+  "repo:Agrovesto@101108012/infrastructure@1360104538:pull_request",
+  "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/devops",
+  "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/dev"
+]
+state_object_key = "dev/bootstrap.tfstate"
+plan_s3_object_arns = [
+  "arn:aws:s3:::agrovesto-dev-host-config/*"
+]
+plan_ssm_parameter_arns = [
+  "arn:aws:ssm:eu-west-1:353833416626:parameter/agrovesto-dev/*"
+]
