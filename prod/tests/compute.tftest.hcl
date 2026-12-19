@@ -403,7 +403,7 @@ run "services" {
   }
 
   assert {
-    condition     = local.vault_service_paths["wallet"] == "kv/wallet/prod/appsettings"
+    condition     = local.vault_service_paths["wallet"] == "kv/nomaos/prod/appsettings"
     error_message = "Prod Vault paths follow kv/<service>/prod/appsettings."
   }
 }
@@ -519,7 +519,7 @@ run "container_definitions_with_vault_secrets" {
   }
 
   assert {
-    condition     = contains([for e in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment : e.value if try(e.name, "") == "Vault__SecretPath"], "wallet/prod/appsettings")
+    condition     = contains([for e in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment : e.value if try(e.name, "") == "Vault__SecretPath"], "nomaos/prod/appsettings")
     error_message = "Each Vault-enabled ECS service receives its exact appsettings path through .NET configuration."
   }
 }
