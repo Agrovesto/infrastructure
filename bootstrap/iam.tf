@@ -48,3 +48,25 @@ resource "aws_iam_role_policy_attachment" "deploy_admin" {
   role       = aws_iam_role.deploy.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
+
+# Dedicated read-only identity for pull-request and validation plans.
+# Write access is limited to S3 state lock files by the inline state policy.
+resource "aws_iam_role" "plan" {
+  name                 = var.plan_role_name
+  description          = "Read-only GitHub Actions role for Terraform plans in ${local.name}"
+  assume_role_policy   = data.aws_iam_policy_document.plan_assume.json
+  max_session_duration = 3600
+
+  tags = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "plan_read_only" {
+  role       = aws_iam_role.plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+resource "aws_iam_role_policy" "plan_state" {
+  name   = "${var.plan_role_name}-state-access"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan_state.json
+}
