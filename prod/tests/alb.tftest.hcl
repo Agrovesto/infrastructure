@@ -182,7 +182,7 @@ run "target_groups" {
   command = plan
 
   assert {
-    condition     = length(aws_lb_target_group.services) == 5
+    condition     = length(aws_lb_target_group.services) == 6
     error_message = "One target group per service."
   }
 
@@ -277,17 +277,17 @@ run "listener_rules" {
   command = plan
 
   assert {
-    condition     = length(aws_lb_listener_rule.services) == 5
+    condition     = length(aws_lb_listener_rule.services) == 6
     error_message = "One listener rule per service."
   }
 
   assert {
-    condition     = aws_lb_listener_rule.services["input"].priority == 1
+    condition     = aws_lb_listener_rule.services["input"].priority == 2
     error_message = "Rule priorities are assigned by sorted service key, starting at 1."
   }
 
   assert {
-    condition     = aws_lb_listener_rule.services["wallet"].priority == 5
+    condition     = aws_lb_listener_rule.services["wallet"].priority == 6
     error_message = "Rule priorities are assigned by sorted service key."
   }
 
