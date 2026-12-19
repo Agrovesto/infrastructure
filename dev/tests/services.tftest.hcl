@@ -594,11 +594,11 @@ run "github_sso_uses_https_and_ssm_credentials" {
 
   assert {
     condition = (
-      length(aws_s3_object.host_config) == 28 &&
+      length(aws_s3_object.host_config) == 29 &&
       aws_s3_object.host_config["edge/Caddyfile"].content == local.caddyfile &&
       aws_s3_object.host_config["scripts/configure-sonarqube-team-permissions.sh"].content == file("${path.module}/configure-sonarqube-team-permissions.sh")
     )
-    error_message = "SSO ships the Caddy config and SonarQube team-role bootstrap script alongside five core files, five per-service Vault access assets, and sixteen logging assets."
+    error_message = "SSO ships the Caddy config and SonarQube team-role bootstrap script alongside five core files, seven per-service Vault access assets, and sixteen logging assets."
   }
   assert {
     condition = alltrue([
