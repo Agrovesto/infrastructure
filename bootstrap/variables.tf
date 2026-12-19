@@ -79,3 +79,50 @@ variable "state_noncurrent_days" {
   type        = number
   default     = 30
 }
+
+
+# -----------------------------------------------------------------------------
+# Read-only Terraform plan role. PRs use this role; only trusted push jobs use
+# the deploy role above. The plan role may read the selected state/config objects
+# and acquire/release Terraform's S3 lock file, but cannot change AWS resources.
+# -----------------------------------------------------------------------------
+
+variable "plan_role_name" {
+  description = "Dedicated GitHub Actions role for read-only Terraform plans"
+  type        = string
+  default     = "agrovesto-prod-github-plan"
+}
+
+variable "plan_github_sub_patterns" {
+  description = "OIDC token subject patterns allowed to assume the read-only plan role"
+  type        = list(string)
+  default = [
+    "repo:Agrovesto@101108012/infrastructure@1360104538:pull_request",
+    "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/devops",
+    "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/main"
+  ]
+}
+
+variable "state_object_key" {
+  description = "Terraform backend state key for this account; plan role reads it and locks its .tflock sibling"
+  type        = string
+  default     = "prod/bootstrap.tfstate"
+}
+
+variable "state_workspace_key_prefix" {
+  description = "S3 backend workspace key prefix (Terraform default is env:)"
+  type        = string
+  default     = "env:"
+}
+
+variable "plan_s3_object_arns" {
+  description = "Additional S3 object ARN patterns the plan role must read (for non-secret config objects managed by this stack)"
+  type        = list(string)
+  default     = []
+}
+
+variable "plan_ssm_parameter_arns" {
+  description = "SSM parameter ARN patterns the plan role may read to refresh Terraform-managed SecureString resources"
+  type        = list(string)
+  default     = []
+}
