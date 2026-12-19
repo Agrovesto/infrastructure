@@ -32,11 +32,17 @@ aws iam list-role-policies --role-name nomaos-dev-github-terraform
 
 Confirm that the inline policy `TerraformPlanAndDeploy` is attached and
 `AdministratorAccess` is not. Check the equivalent policy state on
-`agrovesto-prod-github-deploy`. Bootstrap rewrites each role's OIDC trust to
-the approved `github_sub_patterns`. Its plan may detach/delete the old
-bootstrap-managed policy and former plan role if they are present in its local
-state; do not apply until the inline policy is confirmed and the IAM-only
-changes are exactly those expected.
+`agrovesto-prod-github-deploy`. The production policy must also include the
+monitoring additions in
+[`docs/iam/prod-monitoring-inline-policy-additions.json`](iam/prod-monitoring-inline-policy-additions.json):
+monitoring has its own `agrovesto-monitoring-*` resource-name prefix, although
+it uses the production AWS account and role. Merge those statements into the
+same inline policy; do not create another role or a second deploy policy.
+
+Bootstrap rewrites each role's OIDC trust to the approved `github_sub_patterns`.
+Its plan may detach/delete the old bootstrap-managed policy and former plan role
+if they are present in its local state; do not apply until the inline policy is
+confirmed and the IAM-only changes are exactly those expected.
 
 Only trusted pushes to `devops`/(`dev` or `main`) can assume the account role.
 Pull requests run tests and validation without AWS credentials or remote state.

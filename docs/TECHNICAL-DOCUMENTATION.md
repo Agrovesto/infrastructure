@@ -100,6 +100,8 @@ terraform apply -var-file=dev.tfvars
 
 **OIDC trust.** One role is used per account for trusted-branch remote plans and protected-environment applies. The dev role trusts pushes to `devops` and `dev`, plus the `dev` GitHub Environment subject; the prod role trusts pushes to `devops` and `main`, plus the `production` Environment subject. Pull requests do not trust either deployment role and cannot read remote state. This is deliberate: Terraform state and deployment permissions must not be exposed to arbitrary PR code. Only two AWS role secrets are needed: `AWS_ROLE_ARN_DEV` and `AWS_ROLE_ARN_PROD`.
 
+**Production policy covers monitoring too.** Monitoring shares the production account and the `agrovesto-prod-github-deploy` role, but its resource names use the separate `agrovesto-monitoring-*` prefix. Merge the statements in [`docs/iam/prod-monitoring-inline-policy-additions.json`](iam/prod-monitoring-inline-policy-additions.json) into the existing `TerraformPlanAndDeploy` inline policy. This adds the Cloud Map, SES, CUR, monitoring S3/SSM/KMS, and monitoring IAM-role permissions. Do not create another AWS role or attach a second deployment role.
+
 ---
 
 ## 6. Dev stack (account 353833416626)
