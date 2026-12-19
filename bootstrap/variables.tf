@@ -1,5 +1,5 @@
 # =============================================================================
-# Variables — prod bootstrap
+# Variables — per-account bootstrap
 # =============================================================================
 
 variable "aws_region" {
@@ -13,7 +13,7 @@ variable "project" {
 }
 
 variable "environment" {
-  description = "Environment being bootstrapped (this bootstrap only covers prod)"
+  description = "Environment being bootstrapped (dev or prod)"
   type        = string
   default     = "prod"
 }
