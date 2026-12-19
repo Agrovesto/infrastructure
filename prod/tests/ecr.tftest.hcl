@@ -88,7 +88,7 @@ run "repositories" {
   command = plan
 
   assert {
-    condition     = length(aws_ecr_repository.services) == 5
+    condition     = length(aws_ecr_repository.services) == 6
     error_message = "One repository per service."
   }
 
@@ -118,7 +118,7 @@ run "repositories" {
   }
 
   assert {
-    condition     = length(aws_ecr_lifecycle_policy.services) == 5
+    condition     = length(aws_ecr_lifecycle_policy.services) == 6
     error_message = "Every repository needs a lifecycle policy."
   }
 }
