@@ -350,7 +350,7 @@ resource "aws_iam_role_policy" "app_rekognition" {
         Effect   = "Allow"
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"]
         Resource = aws_sqs_queue.rekognition_video.arn
-      }
+      },
       {
         # The API health check reads topic attributes and the outbox worker
         # publishes completion events to this single Rekognition video topic.
