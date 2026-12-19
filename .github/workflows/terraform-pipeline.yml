@@ -2,9 +2,9 @@
 # Reusable Terraform pipeline for ONE stack. Called by dev.yml, prod.yml and
 # devops.yml. Copy this whole folder into .github/workflows/.
 #
-# Pull request : metadata -> scans (Checkov, Trivy) -> test+coverage ->
-#                SonarQube -> Infracost -> fmt / validate / plan / diff (PR comment)
-# Push         : same checks, then plan + apply (only when inputs.deploy is true)
+# Pull request : metadata -> scans -> tests/coverage -> SonarQube -> Infracost ->
+#                fmt / validate / read-only plan / diff (PR comment)
+# Push         : same checks, read-only plan, then deploy-role apply when enabled
 # =============================================================================
 name: terraform-pipeline
 
@@ -23,8 +23,12 @@ on:
         description: "Name of the repo secret holding the OIDC deploy role ARN"
         type: string
         default: ""
+      plan:
+        description: "Run a real Terraform plan against the remote state using the read-only plan role"
+        type: boolean
+        default: true
       deploy:
-        description: "Run plan/apply against AWS. false = checks only (devops playground)"
+        description: "Allow apply on trusted pushes after a successful plan"
         type: boolean
         default: true
       vault_oidc_restart_ack:
@@ -43,6 +47,8 @@ on:
         required: true
     secrets:
       AWS_ROLE_ARN:
+        required: false
+      AWS_PLAN_ROLE_ARN:
         required: false
       TF_VAR_MSSQL_SA_PASSWORD:
         required: false
@@ -327,7 +333,7 @@ jobs:
       id-token: write
       pull-requests: write
     env:
-      TF_WORKSPACE: ${{ inputs.deploy && inputs.workspace || '' }}
+      TF_WORKSPACE: ${{ inputs.plan && inputs.workspace || '' }}
     needs: [security-scan, terraform-test, sonarqube]
     runs-on: ubuntu-latest
     defaults:
@@ -344,17 +350,27 @@ jobs:
         id: fmt
         run: terraform fmt -check -recursive -diff
 
-      - name: AWS credentials (OIDC)
-        if: inputs.deploy
+      - name: Verify read-only plan role
+        if: inputs.plan
+        env:
+          AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_PLAN_ROLE_ARN" ]; then
+            echo "::error::AWS_PLAN_ROLE_ARN is not configured. Create the bootstrap plan role and set the matching GitHub Actions secret before enabling remote plans."
+            exit 1
+          fi
+
+      - name: AWS credentials (read-only OIDC)
+        if: inputs.plan
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: terraform init
         id: init
         run: |
-          if [ "${{ inputs.deploy }}" = "true" ]; then terraform init -no-color
+          if [ "${{ inputs.plan }}" = "true" ]; then terraform init -no-color
           else terraform init -backend=false -no-color; fi
 
       - name: terraform validate
@@ -363,7 +379,7 @@ jobs:
 
       - name: terraform plan
         id: plan
-        if: inputs.deploy
+        if: inputs.plan
         # Keep identity-provider credentials off third-party scan and reporting
         # actions; only Terraform needs them in order to write SSM SecureStrings.
         env:
@@ -390,7 +406,7 @@ jobs:
 
       - name: Diff summary
         id: diff
-        if: inputs.deploy && steps.plan.outcome == 'success'
+        if: inputs.plan && steps.plan.outcome == 'success'
         run: |
           python3 - <<'PY' | tee diff.md
           import json
