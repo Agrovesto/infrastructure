@@ -94,8 +94,8 @@ data "aws_iam_policy_document" "plan_state" {
   }
 
   statement {
-    sid       = "ReadTerraformState"
-    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    sid     = "ReadTerraformState"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = [
       "arn:aws:s3:::${local.state_bucket_name}/${var.state_object_key}",
       "arn:aws:s3:::${local.state_bucket_name}/${var.state_workspace_key_prefix}/*/${var.state_object_key}"
@@ -105,8 +105,8 @@ data "aws_iam_policy_document" "plan_state" {
   # Plans take a short-lived S3 lock. The role may change lock files only,
   # never the actual state snapshot.
   statement {
-    sid       = "ManageTerraformLockFiles"
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    sid     = "ManageTerraformLockFiles"
+    actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [
       "arn:aws:s3:::${local.state_bucket_name}/${var.state_object_key}.tflock",
       "arn:aws:s3:::${local.state_bucket_name}/${var.state_workspace_key_prefix}/*/${var.state_object_key}.tflock"
@@ -145,8 +145,8 @@ data "aws_iam_policy_document" "plan_state" {
   }
 
   statement {
-    sid     = "DenyUnapprovedSecureParameterReads"
-    effect  = "Deny"
+    sid    = "DenyUnapprovedSecureParameterReads"
+    effect = "Deny"
     actions = [
       "ssm:GetParameter",
       "ssm:GetParameters",
