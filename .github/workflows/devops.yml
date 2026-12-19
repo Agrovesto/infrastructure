@@ -22,6 +22,25 @@ permissions:
   id-token: write
 
 jobs:
+  bootstrap:
+    name: Bootstrap IAM and state validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+      - name: terraform fmt
+        working-directory: bootstrap
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init
+        working-directory: bootstrap
+        run: terraform init -backend=false -no-color
+      - name: terraform validate
+        working-directory: bootstrap
+        run: terraform validate -no-color
+
   dev:
     name: Dev stack validation
     uses: ./.github/workflows/terraform-pipeline.yml
