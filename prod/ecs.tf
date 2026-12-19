@@ -60,7 +60,7 @@ resource "aws_ecs_task_definition" "services" {
       ]
 
       environment = concat(
-        [{ name = "PORT", value = tostring(each.value.port) }, { name = "Vault__Enabled", value = tostring(var.vault_secrets_enabled && var.enable_vault) }],
+        [{ name = "PORT", value = tostring(each.value.port) }],
         [for k, v in each.value.environment : { name = k, value = v }],
         [
           { name = "DB_HOST", value = split(":", aws_db_instance.mssql.endpoint)[0] },
