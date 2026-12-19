@@ -99,7 +99,7 @@ terraform apply -var-file=dev.tfvars
 | Read-only plan role | `nomaos-dev-github-plan` | `agrovesto-prod-github-plan` |
 | Plan permissions | AWS `ReadOnlyAccess` plus S3 state/config reads, scoped SSM parameter reads, KMS decrypt via S3/SSM only, and S3 lock-file writes; explicit denies for secret values and unapproved S3 objects | Same, scoped to prod state and monitoring config |
 
-**OIDC trust.** Deploy roles are for trusted pushes and protected GitHub Environments only; pull requests do not trust deploy roles. Dedicated plan roles trust PR tokens plus the approved `devops`/`dev` or `devops`/`main` refs. They can read resource metadata and the stack's Terraform state/configuration, but cannot apply changes or retrieve Secrets Manager values. Each role also needs its matching Actions secret: `AWS_PLAN_ROLE_ARN_DEV` or `AWS_PLAN_ROLE_ARN_PROD`.
+**OIDC trust.** Deploy roles are for trusted pushes and protected GitHub Environments only; pull requests do not trust deploy roles. Dedicated plan roles trust PR tokens plus the approved `devops`/`dev` or `devops`/`main` refs. They can read resource metadata and the stack's Terraform state/configuration, but cannot apply changes, retrieve Secrets Manager values directly, or read log contents. Terraform state can itself contain sensitive values, so only trusted contributors should be allowed to trigger remote plans. Each role also needs its matching Actions secret: `AWS_PLAN_ROLE_ARN_DEV` or `AWS_PLAN_ROLE_ARN_PROD`.
 
 ---
 
