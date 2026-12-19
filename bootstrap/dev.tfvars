@@ -15,7 +15,7 @@ github_sub_patterns = [
 # The combined plan/deploy role policy is managed outside this bootstrap module.
 # Merge docs/iam/dev-terraform-plan-and-deploy-ssm-tags-statement.json into the
 # existing TerraformPlanAndDeploy inline policy on this role. This grants only
-# tag reads for /agrovesto-dev/*; do not attach a separate broad or admin policy.
+# tag reads for /agrovesto-dev/* parameters and DEV SSM associations; do not attach a separate broad or admin policy.
 #
 # Verify before bootstrap apply:
 # - Inline policy TerraformPlanAndDeploy is attached to the role.
