@@ -160,9 +160,9 @@ data "aws_iam_policy_document" "plan_state" {
 }
 # --- Deploy role permissions (scoped-but-generous) -------------------------------
 #
-# The role is assumed by GitHub Actions to run `terraform plan/apply` on the
-# prod stack, so it must be able to manage every AWS service the stack
-# creates. Tighten later with a permissions boundary once the stack settles.
+# The role is assumed only by trusted push apply jobs. It must manage every AWS
+# service the selected stack creates. Tighten with a permissions boundary once
+# the stack permission surface has been verified.
 
 data "aws_iam_policy_document" "deploy_scoped" {
   #checkov:skip=CKV_AWS_109: Terraform-managed deploy role — it must be able to create IAM roles/policies for the stack (EFS/ECS/RDS/ALB depend on it). Scope down later with a permissions boundary.
