@@ -59,6 +59,19 @@ resource "aws_kms_key" "rabbitmq" {
   deletion_window_in_days = 30
   tags                    = merge(local.tags, { Name = "${local.name}-rabbitmq" })
 
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "EnableAccountIAMPermissions"
+      Effect   = "Allow"
+      Principal = {
+        AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+      }
+      Action   = "kms:*"
+      Resource = "*"
+    }]
+  })
+
   lifecycle {
     prevent_destroy = true
   }
@@ -87,7 +100,8 @@ resource "aws_mq_broker" "rabbitmq" {
     password = random_password.rabbitmq[0].result
   }
   encryption_options {
-    use_aws_owned_key = true
+    use_aws_owned_key = false
+    kms_key_id        = aws_kms_key.rabbitmq[0].arn
   }
   logs {
     general = true
