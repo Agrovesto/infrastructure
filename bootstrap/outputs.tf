@@ -23,37 +23,31 @@ output "oidc_provider_arn" {
 }
 
 output "next_steps" {
-  description = "Copy/paste the remaining wiring (also in bootstrap/README.md)"
+  description = "Commands for wiring the account-specific GitHub Actions roles"
   value       = <<-EOT
 
-    1. Point the prod backend at the state bucket:
+    This bootstrap manages the ${var.environment} account. Its state is local;
+    keep terraform.tfstate and a secure backup because it records the OIDC roles.
 
-         sed -i 's/PROD_ACCOUNT_ID/${data.aws_caller_identity.current.account_id}/' ../prod/versions.tf
+    1. Store the deploy role ARN as a GitHub Actions secret:
 
-       (replacing this value: ${local.state_bucket_name})
+         gh secret set AWS_ROLE_ARN_${upper(var.environment)} --body "${aws_iam_role.deploy.arn}"
 
-    2. Store the deploy role ARN as the prod workflow secret:
+    2. Store the read-only plan role ARN as a GitHub Actions secret:
 
-         gh secret set AWS_ROLE_ARN_PROD --body "${aws_iam_role.deploy.arn}"
+         gh secret set AWS_PLAN_ROLE_ARN_${upper(var.environment)} --body "${aws_iam_role.plan.arn}"
 
-       (or: repo Settings > Secrets and variables > Actions > New repository secret
-        name AWS_ROLE_ARN_PROD, value ${aws_iam_role.deploy.arn})
+       PRs use this read-only role. It can read Terraform state and approved
+       non-secret config, and can create/delete only the Terraform .tflock
+       object. It cannot apply infrastructure changes or retrieve Secrets
+       Manager values.
 
-    3. Store the read-only plan role ARN as the matching Actions secret:
+    3. Keep the repository secrets in Settings > Secrets and variables > Actions.
+       The deploy role is used only by trusted push apply jobs and protected
+       GitHub Environments. The plan role is used for PR and validation plans.
 
-         gh secret set ${var.environment == "dev" ? "AWS_PLAN_ROLE_ARN_DEV" : "AWS_PLAN_ROLE_ARN_PROD"} --body "${aws_iam_role.plan.arn}"
-
-       This role can read the stack state and approved config objects and can
-       manage only Terraform lock files. It cannot apply infrastructure changes.
-
-    4. Install the workflow and let CI do the rest:
-
-         cp ../prod.workflow.yml ../.github/workflows/prod.yml
-         git add ../.github/workflows/prod.yml ../prod/versions.tf && \
-           git commit -m "wire prod backend + deploy role" && git push
-
-       PRs use the read-only plan role; trusted pushes use the deploy role
-       for apply after the reviewed plan reports changes.
+    Terraform workload backends are already configured in dev/versions.tf and
+    prod/versions.tf. This bootstrap does not migrate or rewrite those states.
 
   EOT
 }
