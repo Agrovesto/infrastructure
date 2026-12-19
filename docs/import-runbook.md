@@ -6,12 +6,12 @@ Order: **bootstrap → dev → prod → monitoring**. Region is `eu-west-1`. Pro
 
 | Stack | Imported (`<stack>/imports.tf`) |
 |---|---|
-| bootstrap | state bucket (and its versioning, SSE, public-access block, lifecycle, policy), GitHub OIDC provider, deploy role and policy |
+| bootstrap | state bucket (and its versioning, SSE, public-access block, lifecycle, policy), GitHub OIDC provider, deploy role trust |
 | prod | VPC, IGW, 2 public + 2 database subnets, route tables and routes, zones `nomaos.com` / `agrovesto.com`, RDS `migration-prod` and its subnet group |
 | monitoring | nothing: all resources are new |
 | dev | VPC, IGW, default SG, public subnet and route table, Amplify apps `onboarding` / `landing` and their branches |
 
-**Rule for every apply: the plan shows 0 to destroy and nothing "must be replaced".** Delete `imports.tf` once a stack plans with "No changes".
+**Workload rule:** no application, network or database resources should be destroyed or replaced by an import. The bootstrap IAM migration may remove the former plan role and old managed/admin policy attachments; review those IAM changes explicitly and confirm the `TerraformPlanAndDeploy` inline policy is attached before applying.
 
 ## 1. Bootstrap (local state, per account)
 
@@ -23,11 +23,29 @@ AWS_PROFILE=agrovesto-dev  terraform plan  -state=dev.tfstate  -var-file=dev.tfv
 AWS_PROFILE=agrovesto-dev  terraform apply -state=dev.tfstate  dev.tfplan
 ```
 
-Before the dev plan:
-- Run `aws iam list-attached-role-policies --role-name nomaos-dev-github-terraform`.
-- Set `deploy_admin_access` and `import_deploy_policy` in `dev.tfvars` to match.
+Before either bootstrap apply, verify the permissions on the existing role. For dev:
 
-The dev trust policy is rewritten to the `github_sub_patterns` in `dev.tfvars`.
+```bash
+aws iam list-attached-role-policies --role-name nomaos-dev-github-terraform
+aws iam list-role-policies --role-name nomaos-dev-github-terraform
+```
+
+Confirm that the inline policy `TerraformPlanAndDeploy` is attached and
+`AdministratorAccess` is not. Check the equivalent policy state on
+`agrovesto-prod-github-deploy`. The production policy must also include the
+monitoring additions in
+[`docs/iam/prod-monitoring-inline-policy-additions.json`](iam/prod-monitoring-inline-policy-additions.json):
+monitoring has its own `agrovesto-monitoring-*` resource-name prefix, although
+it uses the production AWS account and role. Merge those statements into the
+same inline policy; do not create another role or a second deploy policy.
+
+Bootstrap rewrites each role's OIDC trust to the approved `github_sub_patterns`.
+Its plan may detach/delete the old bootstrap-managed policy and former plan role
+if they are present in its local state; do not apply until the inline policy is
+confirmed and the IAM-only changes are exactly those expected.
+
+Only trusted pushes to `devops`/(`dev` or `main`) can assume the account role.
+Pull requests run tests and validation without AWS credentials or remote state.
 
 ## 2. Dev (`dev` branch)
 
@@ -120,10 +138,10 @@ If the plan offers to **destroy Route 53 zones**, you are in the wrong workspace
 
 | Branch | Workflow | PR | Push |
 | --- | --- | --- | --- |
-| `devops` | `devops.yml` | checks for all 3 stacks | same (no AWS, no deploy) |
-| `dev` | `dev.yml` | metadata, Checkov, Trivy, test + coverage ≥95%, SonarQube, Infracost, fmt, validate, plan + diff comment | same, then applies the saved plan |
-| `main` | `prod.yml` | same, for prod then monitoring | applies prod, then monitoring |
+| `devops` | `devops.yml` | full checks, tests and validation; no AWS credentials | trusted push runs remote plans for all 3 stacks; no apply |
+| `dev` | `dev.yml` | full checks, tests and validation; no AWS credentials | remote plan with the dev role, then applies if there are changes |
+| `main` | `prod.yml` | full checks, tests and validation; no AWS credentials | remote plans with the prod role, then applies prod and monitoring |
 
 - Replace the old workflows: `cp workflows/*.yml .github/workflows/ && git rm .github/workflows/monitoring.yml`. `prod.yml` now covers monitoring.
-- Secrets: `AWS_ROLE_ARN_DEV`, `AWS_ROLE_ARN_PROD`, `TF_VAR_MSSQL_SA_PASSWORD_DEV`, `SONAR_TOKEN`, `SONAR_HOST_URL` (optional), `INFRACOST_API_KEY`. Sonar and Infracost are skipped with a notice if their secret is missing. GitHub UI login has additional optional Grafana OAuth and SonarQube GitHub App secrets listed in [`github-sso.md`](github-sso.md).
+- Secrets: `AWS_ROLE_ARN_DEV`, `AWS_ROLE_ARN_PROD`, `TF_VAR_MSSQL_SA_PASSWORD_DEV`, `SONAR_TOKEN`, `SONAR_HOST_URL` (optional), `INFRACOST_API_KEY`. The same account role is used for trusted-push plan and protected apply; there are no `AWS_PLAN_ROLE_ARN_*` secrets. Sonar and Infracost are skipped with a notice if their secret is missing. GitHub UI login has additional optional Grafana OAuth and SonarQube GitHub App secrets listed in [`github-sso.md`](github-sso.md).
 - Environments: create `dev` and `production` in Settings → Environments. Add required reviewers on `production` so the prod apply waits for approval.

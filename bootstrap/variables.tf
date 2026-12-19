@@ -1,5 +1,5 @@
 # =============================================================================
-# Variables — prod bootstrap
+# Variables — per-account bootstrap
 # =============================================================================
 
 variable "aws_region" {
@@ -13,7 +13,7 @@ variable "project" {
 }
 
 variable "environment" {
-  description = "Environment being bootstrapped (this bootstrap only covers prod)"
+  description = "Environment being bootstrapped (dev or prod)"
   type        = string
   default     = "prod"
 }
@@ -37,9 +37,9 @@ variable "github_sub_patterns" {
   description = "Allowed token.actions.githubusercontent.com:sub patterns for this repository's deploy role"
   type        = list(string)
   default = [
+    "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/devops",
     "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/main",
-    "repo:Agrovesto@101108012/infrastructure@1360104538:pull_request",
-    # Apply jobs run in the "production" GitHub Environment, which changes the sub claim
+    # Apply jobs use the protected production GitHub Environment subject.
     "repo:Agrovesto@101108012/infrastructure@1360104538:environment:production"
   ]
 }
@@ -48,12 +48,6 @@ variable "create_oidc_provider" {
   description = "false if token.actions.githubusercontent.com is already registered in the prod account (or import it: terraform import aws_iam_openid_connect_provider.github arn:aws:iam::<acct>:oidc-provider/token.actions.githubusercontent.com)"
   type        = bool
   default     = true
-}
-
-variable "deploy_admin_access" {
-  description = "true = attach AdministratorAccess to the deploy role (simplest). false (default) = scoped-but-generous policy listing the services the prod stack manages"
-  type        = bool
-  default     = false
 }
 
 variable "tags" {
@@ -79,3 +73,5 @@ variable "state_noncurrent_days" {
   type        = number
   default     = 30
 }
+
+

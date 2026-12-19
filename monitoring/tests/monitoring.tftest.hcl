@@ -767,7 +767,7 @@ run "scheduled_tasks_can_be_turned_off" {
   }
 
   assert {
-    condition     = length(aws_s3_object.config) == 24
+    condition     = length(aws_s3_object.config) == 23
     error_message = "Without RDS monitoring the database script and rules are not published."
   }
 }

@@ -4,12 +4,12 @@
 
 output "state_bucket_name" {
   value       = aws_s3_bucket.state.id
-  description = "Goes into prod/versions.tf (backend bucket)"
+  description = "Terraform state bucket for this account"
 }
 
 output "deploy_role_arn" {
   value       = aws_iam_role.deploy.arn
-  description = "Goes into the AWS_ROLE_ARN_PROD GitHub secret"
+  description = "Store as the trusted deploy-role Actions secret for this account"
 }
 
 output "oidc_provider_arn" {
@@ -18,30 +18,27 @@ output "oidc_provider_arn" {
 }
 
 output "next_steps" {
-  description = "Copy/paste the remaining wiring (also in bootstrap/README.md)"
+  description = "Commands for wiring the account-specific GitHub Actions role"
   value       = <<-EOT
 
-    1. Point the prod backend at the state bucket:
+    This bootstrap manages the ${var.environment} account. Its state is local;
+    keep terraform.tfstate and a secure backup because it records the OIDC role.
 
-         sed -i 's/PROD_ACCOUNT_ID/${data.aws_caller_identity.current.account_id}/' ../prod/versions.tf
+    1. Store the single account role ARN as a GitHub Actions secret:
 
-       (replacing this value: ${local.state_bucket_name})
+         gh secret set AWS_ROLE_ARN_${upper(var.environment)} --body "${aws_iam_role.deploy.arn}"
 
-    2. Store the deploy role ARN as the prod workflow secret:
+    2. Verify that the role has the account's `TerraformPlanAndDeploy` inline policy
+       attached and that `AdministratorAccess` is not attached. This bootstrap
+       manages the role and its OIDC trust, not its permission policy.
 
-         gh secret set AWS_ROLE_ARN_PROD --body "${aws_iam_role.deploy.arn}"
+    3. Trusted pushes to the approved branches can use this role for remote
+       Terraform plans. Protected GitHub Environment jobs use the same role for
+       apply. Pull-request workflows do not receive AWS credentials or read
+       remote Terraform state.
 
-       (or: repo Settings > Secrets and variables > Actions > New repository secret
-        name AWS_ROLE_ARN_PROD, value ${aws_iam_role.deploy.arn})
-
-    3. Install the workflow and let CI do the rest:
-
-         cp ../prod.workflow.yml ../.github/workflows/prod.yml
-         git add ../.github/workflows/prod.yml ../prod/versions.tf && \
-           git commit -m "wire prod backend + deploy role" && git push
-
-       Merging to main then runs prod.workflow.yml: plan on the PR,
-       apply on push to main in the prod account.
+    Terraform workload backends are configured in dev/versions.tf and
+    prod/versions.tf. This bootstrap does not migrate or rewrite those states.
 
   EOT
 }

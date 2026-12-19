@@ -1,0 +1,104 @@
+# PRs run credential-free checks. Trusted pushes to devops run a dev-account remote plan;
+# prod and monitoring remain credential-free here because their AWS OIDC trust is main-only.
+name: "Terraform (devops validation)"
+
+on:
+  pull_request:
+    branches: [devops]
+  push:
+    branches: [devops]
+  workflow_dispatch:
+
+concurrency:
+  group: terraform-devops-validation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The reusable terraform-pipeline declares id-token: write on terraform-plan.
+# Reusable workflows cannot elevate permissions beyond this caller grant.
+# deploy=false keeps apply disabled. Only trusted pushes can obtain AWS credentials.
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  bootstrap:
+    name: Bootstrap IAM and state validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+      - name: terraform fmt
+        working-directory: bootstrap
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init
+        working-directory: bootstrap
+        run: terraform init -backend=false -no-color
+      - name: terraform validate
+        working-directory: bootstrap
+        run: terraform validate -no-color
+
+  dev:
+    name: Dev stack validation
+    uses: ./.github/workflows/terraform-pipeline.yml
+    with:
+      stack: dev
+      environment: dev
+      plan: true
+      deploy: false
+      sonar_properties: sonar-project-dev.properties
+      # Match the dev caller: this acknowledgement is only true after operator backup/seal checks.
+      vault_oidc_restart_ack: ${{ vars.VAULT_OIDC_RESTART_ACK == 'true' }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_DEV }}
+      TF_VAR_MSSQL_SA_PASSWORD: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD_DEV }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+      GRAFANA_GITHUB_CLIENT_ID: ${{ secrets.DEV_GRAFANA_GITHUB_CLIENT_ID }}
+      GRAFANA_GITHUB_CLIENT_SECRET: ${{ secrets.DEV_GRAFANA_GITHUB_CLIENT_SECRET }}
+      SONARQUBE_GITHUB_CLIENT_ID: ${{ secrets.SONARQUBE_GITHUB_CLIENT_ID }}
+      SONARQUBE_GITHUB_CLIENT_SECRET: ${{ secrets.SONARQUBE_GITHUB_CLIENT_SECRET }}
+      SONARQUBE_GITHUB_APP_ID: ${{ secrets.SONARQUBE_GITHUB_APP_ID }}
+      SONARQUBE_GITHUB_PRIVATE_KEY: ${{ secrets.SONARQUBE_GITHUB_PRIVATE_KEY }}
+      VAULT_GITHUB_CLIENT_ID: ${{ secrets.VAULT_GITHUB_CLIENT_ID }}
+      VAULT_GITHUB_CLIENT_SECRET: ${{ secrets.VAULT_GITHUB_CLIENT_SECRET }}
+      VAULT_OIDC_CLIENT_SECRET: ${{ secrets.VAULT_OIDC_CLIENT_SECRET }}
+
+  prod:
+    name: Production stack validation
+    uses: ./.github/workflows/terraform-pipeline.yml
+    with:
+      stack: prod
+      environment: production
+      # This runner has no production OIDC trust; full prod remote planning runs on main.
+      # The local fmt/init/validate, tests, security and Sonar gates still run here.
+      plan: false
+      deploy: false
+      sonar_properties: sonar-project-prod.properties
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_PROD }}
+
+  monitoring:
+    name: Monitoring stack validation
+    needs: [prod]
+    uses: ./.github/workflows/terraform-pipeline.yml
+    with:
+      stack: monitoring
+      workspace: monitoring
+      environment: production
+      # Keep monitoring local-validation-only on devops; main owns production planning.
+      plan: false
+      deploy: false
+      sonar_properties: sonar-project-monitoring.properties
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_PROD }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}

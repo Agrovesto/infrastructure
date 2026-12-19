@@ -953,7 +953,7 @@ locals {
           tracesToLogsV2:
             datasourceUid: loki
             filterByTraceID: true
-%{ if local.mssql_grafana_enabled ~}
+%{if local.mssql_grafana_enabled~}
 
       # Direct SQL access to the prod database: the "Live SQL" panels on the
       # Database dashboard (running requests, blocking chains, file layout)
@@ -972,7 +972,7 @@ locals {
         editable: false
         secureJsonData:
           password: $${MSSQL_PASSWORD}
-%{ endif ~}
+%{endif~}
   EOT
 
   grafana_dashboards_provider = <<-EOT

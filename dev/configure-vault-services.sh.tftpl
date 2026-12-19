@@ -230,7 +230,7 @@ for service in "$${services[@]}"; do
   {
     printf 'VAULT_ADDR=%s\n' "$vault_addr"
     printf 'VAULT_KV_MOUNT=%s\n' "$kv_mount"
-    printf 'VAULT_SECRET_PATH=%s/%s/%s/appsettings\n' "$kv_mount" "$service" "$path_environment"
+    printf 'VAULT_SECRET_PATH=%s/%s/appsettings\n' "$service" "$path_environment"
     printf 'VAULT_ROLE_ID=%s\n' "$role_id"
     printf 'VAULT_SECRET_ID=%s\n' "$secret_id"
   } >"$tmp_env"

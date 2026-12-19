@@ -47,7 +47,7 @@ infrastructure/
 Each stack directory is a flat, self-contained Terraform root module:
 `versions.tf` (backend + providers), `variables.tf`, `terraform.auto.tfvars` (real values), `locals.tf`, `outputs.tf`, one file per concern, `imports.tf` (one-shot adoption), `checkov.yml`, `trivy.yml`, `tests/`.
 
-**Tooling versions:** Terraform `>= 1.7` (CI pins `1.10.5`), AWS provider `~> 5.40` in dev and prod (`~> 5.0` elsewhere), random `~> 3.6`.
+**Tooling versions:** CI pins Terraform `1.11.4`; dev requires `>= 1.10.0` for native S3 lock files, and prod/bootstrap require `>= 1.11.0` for test overrides and the current import workflow. AWS provider is `~> 5.40` in dev and prod (`~> 5.0` elsewhere), random `~> 3.6`.
 
 ---
 
@@ -55,9 +55,9 @@ Each stack directory is a flat, self-contained Terraform root module:
 
 | Branch | Role | Workflow | PR opens / updates | Merge / push |
 |---|---|---|---|---|
-| `devops` | Playground | `devops.yml` | All checks for dev, prod and monitoring (no AWS access) | Same, no deploy |
-| `dev` | Dev account | `dev.yml` | Full checks + plan for `dev` | **Deploys dev** |
-| `main` | Prod account | `prod.yml` | Full checks + plan for `prod`, then `monitoring` | **Deploys prod, then monitoring** (after `production` approval) |
+| `devops` | Integration validation | `devops.yml` | Checks, tests and validation; no AWS credentials | Trusted push runs remote plans for dev, prod and monitoring; apply disabled |
+| `dev` | Dev account | `dev.yml` | Full checks, tests and validation; no AWS credentials | Remote plan with the dev role, then **deploys dev** if changes exist |
+| `main` | Prod account | `prod.yml` | Full checks, tests and validation; no AWS credentials | Remote plans with the prod role, then **deploys prod and monitoring** (after `production` approval) |
 
 Recommended flow: feature branch → PR into `devops` (experiment) → PR into `dev` (deploys to dev) → PR from `dev` into `main` (deploys to prod).
 
@@ -75,7 +75,7 @@ Recommended flow: feature branch → PR into `devops` (experiment) → PR into `
 | monitoring | `nomaos-tfstate-221434544570-eu-west-1` | `prod/bootstrap.tfstate` | **`monitoring`** |
 
 - Prod and monitoring share one key and are separated by workspace. CI sets `TF_WORKSPACE=monitoring` for the monitoring stack. Locally, run `terraform workspace select monitoring` before running monitoring commands.
-- The state buckets are versioned, encrypted, block public access and have lifecycle rules. The dev bucket uses SSE-KMS with the key `31f57b1f-…`, and non-current versions are kept for 365 days.
+- The state buckets are versioned, encrypted, block public access and have lifecycle rules. Both dev and prod use S3 native lock files (`use_lockfile = true`). The dev bucket uses SSE-KMS with the key `31f57b1f-…`, and non-current versions are kept for 365 days.
 
 ---
 
@@ -95,9 +95,12 @@ terraform apply -var-file=dev.tfvars
 | State bucket | imported | imported |
 | GitHub OIDC provider `token.actions.githubusercontent.com` | imported | imported |
 | Deploy role | `nomaos-dev-github-terraform` (imported) | `agrovesto-prod-github-deploy` (imported) |
-| Deploy permissions | `AdministratorAccess` attachment, imported (`deploy_admin_access = true`) | Scoped policy `<role>-policy` (`deploy_admin_access = false`) |
+| Role permissions | Account-specific inline policy `TerraformPlanAndDeploy`; no `AdministratorAccess` | Account-specific inline policy `TerraformPlanAndDeploy`; no `AdministratorAccess` |
+| Plan role | Same deployment role; no separate plan role | Same deployment role; no separate plan role |
 
-**OIDC trust (`github_sub_patterns`).** The deploy roles accept tokens from `main`, `dev`, `arena/*`, pull requests and the GitHub Environments `dev` / `production`. Jobs that use an Environment present `…:environment:<name>` as their subject, which is why those entries are required.
+**OIDC trust.** One role is used per account for trusted-branch remote plans and protected-environment applies. The dev role trusts pushes to `devops` and `dev`, plus the `dev` GitHub Environment subject; the prod role trusts pushes to `devops` and `main`, plus the `production` Environment subject. Pull requests do not trust either deployment role and cannot read remote state. This is deliberate: Terraform state and deployment permissions must not be exposed to arbitrary PR code. Only two AWS role secrets are needed: `AWS_ROLE_ARN_DEV` and `AWS_ROLE_ARN_PROD`.
+
+**Production policy covers monitoring too.** Monitoring shares the production account and the `agrovesto-prod-github-deploy` role, but its resource names use the separate `agrovesto-monitoring-*` prefix. Merge the statements in [`docs/iam/prod-monitoring-inline-policy-additions.json`](iam/prod-monitoring-inline-policy-additions.json) into the existing `TerraformPlanAndDeploy` inline policy. This adds the Cloud Map, SES, CUR, monitoring S3/SSM/KMS, and monitoring IAM-role permissions. Do not create another AWS role or attach a second deployment role.
 
 ---
 
@@ -262,7 +265,7 @@ Settings: `var.rekognition` (`collections`, `liveness_identity_pool`, `liveness_
 
 | Area | Control |
 |---|---|
-| CI access to AWS | GitHub OIDC → deploy role. No long-lived keys |
+| CI access to AWS | GitHub OIDC → one role per account, used for trusted-push plans and protected applies; PR checks receive no AWS credentials. No long-lived keys |
 | Secrets | Prod bootstraps from the RDS-managed Secrets Manager secret, then can switch to per-service Vault AppRoles/paths (`kv/<service>/prod/appsettings`); Dev uses per-service Vault AppRoles/host env files (`kv/<service>/staging/appsettings`). GitHub deploy credentials stay in GitHub secrets. Never put secret values in `.tf` files |
 | Encryption | KMS CMKs for SNS, Vault and monitoring (EFS/S3); SSE on all buckets. RDS `migration-prod` is unencrypted (known gap, see §16) |
 | Buckets | Public access blocked and TLS-only policies on every bucket |
@@ -274,14 +277,14 @@ Settings: `var.rekognition` (`collections`, `liveness_identity_pool`, `liveness_
 
 ## 12. CI/CD
 
-Source files live in `workflows/` and are copied into `.github/workflows/` (the automation account cannot push to `.github/workflows`).
+Workflow definitions are maintained directly in `.github/workflows/` and invoke the shared `terraform-pipeline.yml` reusable workflow.
 
 | File | Purpose |
 |---|---|
 | `terraform-pipeline.yml` | Reusable pipeline for one stack |
 | `dev.yml` | Triggers on any PR into / push to `dev` |
 | `prod.yml` | Triggers on any PR into / push to `main` (prod, then monitoring with `workspace: monitoring`) |
-| `devops.yml` | Triggers on `devops`: checks for all three stacks, no AWS access |
+| `devops.yml` | Triggers on `devops`: PRs validate without AWS; trusted pushes run remote plans for all three stacks; apply disabled |
 
 **Pipeline jobs**
 
@@ -290,11 +293,11 @@ Source files live in `workflows/` and are copied into `.github/workflows/` (the 
 3. **Test and coverage**: `terraform test` plus `scripts/tf_coverage.py --fail-under 95`.
 4. **SonarQube**: quality gate (skipped with a notice if `SONAR_TOKEN` is missing).
 5. **Infracost**: cost breakdown; on PRs, a cost diff comment against the target branch.
-6. **fmt / validate / plan**: `terraform fmt -check`, `validate`, `plan -detailed-exitcode`, then a diff table (import / create / update / delete / REPLACE) and the full plan in one updating PR comment.
-7. **Apply** (push only, and only when the plan has changes): applies the saved `tfplan` artifact inside the GitHub Environment.
+6. **fmt / validate / plan**: all PRs run `fmt`, `init -backend=false` and `validate` without AWS credentials. Trusted pushes to approved branches assume the account's single `AWS_ROLE_ARN`, initialize the remote backend, and emit a plan/change summary.
+7. **Apply** (trusted push only, and only when the remote plan reports changes): the protected Environment job uses that same account role to generate a fresh plan against current state and apply it.
 
-**Required repository secrets:** `AWS_ROLE_ARN_DEV`, `AWS_ROLE_ARN_PROD`, `TF_VAR_MSSQL_SA_PASSWORD_DEV`, `SONAR_TOKEN`, `SONAR_HOST_URL` (optional), `INFRACOST_API_KEY`. Optional GitHub UI login uses `GRAFANA_GITHUB_CLIENT_ID`, `GRAFANA_GITHUB_CLIENT_SECRET`, `DEV_GRAFANA_GITHUB_CLIENT_ID`, `DEV_GRAFANA_GITHUB_CLIENT_SECRET`, and the four `SONARQUBE_GITHUB_*` GitHub App secrets. Both Grafana environments and SonarQube enforce the team role matrix in [`github-sso.md`](github-sso.md); production Grafana is deployed by `monitoring/`.
-**Required Environments:** `dev`, `production` (with reviewers).
+**Required repository secrets:** `AWS_ROLE_ARN_DEV`, `AWS_ROLE_ARN_PROD`, `TF_VAR_MSSQL_SA_PASSWORD_DEV`, `SONAR_TOKEN`, `SONAR_HOST_URL` (optional), `INFRACOST_API_KEY`. Attach the account-specific `TerraformPlanAndDeploy` inline policy to each role, remove `AdministratorAccess`, and store the role ARNs as the two Actions secrets. The bootstrap manages OIDC trust and state resources; it does not own the inline permission policy. Optional GitHub UI login uses `GRAFANA_GITHUB_CLIENT_ID`, `GRAFANA_GITHUB_CLIENT_SECRET`, `DEV_GRAFANA_GITHUB_CLIENT_ID`, `DEV_GRAFANA_GITHUB_CLIENT_SECRET`, and the four `SONARQUBE_GITHUB_*` GitHub App secrets. Both Grafana environments and SonarQube enforce the team role matrix in [`github-sso.md`](github-sso.md); production Grafana is deployed by `monitoring/`.
+**Required Environments:** `dev`, `production`; require reviewers on `production` and restrict deployment branches to the intended release branch.
 
 ---
 
@@ -305,11 +308,11 @@ Source files live in `workflows/` and are copied into `.github/workflows/` (the 
 - Use `command = plan` by default. Assert only on values known at plan time; mocked ARNs are random, so JSON policies containing ARNs are unknown in plan. Use `command = apply` only when the stack tolerates random ARNs (prod does; dev does not, because of ARN validation on alarms, the scheduler and SNS).
 - Coverage = resource/data blocks referenced by at least one test ÷ all blocks.
 
-| Stack | Tests | Coverage |
-|---|---|---|
-| dev | 34 | 100% (81/81) |
-| prod | 64 | 100% (133/133) |
-| monitoring | 24 | 100% (94/94) |
+| Stack | Tests passed | Resource coverage |
+|---|---:|---:|
+| dev | 72 | 100% (119/119) |
+| prod | 69 | 98.6% (140/142) |
+| monitoring | 32 | 100% (99/99) |
 
 Run locally:
 
@@ -327,10 +330,10 @@ python3 scripts/tf_coverage.py dev --fail-under 95
 Full commands are in `docs/import-runbook.md`.
 
 1. **bootstrap** in each account: the plan must show only imports and in-place updates.
-2. **dev**: PR into `dev` → review the plan comment → merge.
+2. **dev**: PR into `dev` → review checks/tests → merge; the trusted push plans and applies dev if changes exist.
    Before merging, check that nothing uses the default SG `sg-032197de8d143373f` (its rules will be removed):
    `aws ec2 describe-network-interfaces --filters Name=group-id,Values=sg-032197de8d143373f`
-3. **prod**: PR into `main` → review → merge → approve the `production` environment.
+3. **prod**: PR into `main` → review checks/tests → merge; the trusted push plans prod, then the protected `production` Environment gates apply. Monitoring follows prod.
 4. **monitoring**: runs automatically after prod.
 
 **Gate for every apply: 0 to destroy, nothing marked REPLACE.** Imported rows may only show tag or intended changes. Stop and investigate otherwise.

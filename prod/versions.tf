@@ -1,6 +1,6 @@
 # Trigger CI test run - fix locals string concat and mock policy docs
 terraform {
-  required_version = ">= 1.7.0" /* 1.7+ for mock_provider in terraform test */
+  required_version = ">= 1.11.0" /* override_during = plan in Terraform test overrides requires 1.11+ */
 
   required_providers {
     aws = {
