@@ -13,7 +13,8 @@ locals {
   vault_service_paths = {
     for service in keys(var.services) :
     service => "${local.vault_kv_mount}/${lookup({
-      wallet = "nomaos/${local.vault_path_environment}/appsettings"
+      wallet = "wallet/${local.vault_path_environment}/appsettings"
+      agx    = "agx/${local.vault_path_environment}/appsettings"
       input  = "input-financing/${local.vault_path_environment}/appsetting"
     }, service, "${service}/${local.vault_path_environment}/appsettings")}"
   }
