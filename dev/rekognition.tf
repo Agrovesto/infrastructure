@@ -351,6 +351,15 @@ resource "aws_iam_role_policy" "app_rekognition" {
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"]
         Resource = aws_sqs_queue.rekognition_video.arn
       }
+      {
+        # The API health check reads topic attributes and the outbox worker
+        # publishes completion events to this single Rekognition video topic.
+        # Keep both SNS actions scoped to the topic rather than granting sns:*.
+        Sid      = "RekognitionVideoOutboxTopic"
+        Effect   = "Allow"
+        Action   = ["sns:GetTopicAttributes", "sns:Publish"]
+        Resource = aws_sns_topic.rekognition_video.arn
+      }
     ]
   })
 }
