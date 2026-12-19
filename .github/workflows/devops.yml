@@ -1,5 +1,5 @@
-# PR/push validation for the devops integration branch. Real remote plans use
-# dedicated read-only roles; apply remains disabled in this workflow.
+# PRs run credential-free checks. Trusted pushes to devops run remote plans
+# with the existing per-account deployment roles; apply remains disabled.
 name: "Terraform (devops validation)"
 
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 # The reusable terraform-pipeline declares id-token: write on terraform-plan.
 # Reusable workflows cannot elevate permissions beyond this caller grant.
-# deploy=false keeps apply disabled; plan=true uses only the read-only plan role.
+# deploy=false keeps apply disabled. Only trusted pushes can obtain AWS credentials.
 permissions:
   contents: read
   pull-requests: write
@@ -51,7 +51,7 @@ jobs:
       deploy: false
       sonar_properties: sonar-project-dev.properties
     secrets:
-      AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN_DEV }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_DEV }}
       TF_VAR_MSSQL_SA_PASSWORD: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD_DEV }}
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -70,7 +70,7 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
       INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
-      AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN_PROD }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_PROD }}
 
   monitoring:
     name: Monitoring stack validation
@@ -84,7 +84,7 @@ jobs:
       deploy: false
       sonar_properties: sonar-project-monitoring.properties
     secrets:
-      AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN_PROD }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN_PROD }}
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
       INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}

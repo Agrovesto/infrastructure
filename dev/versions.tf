@@ -11,8 +11,8 @@ terraform {
 
   # Point this at a backend when ready:
   backend "s3" {
-    bucket = "nomaos-tfstate-353833416626-eu-west-1"
-    key    = "dev/bootstrap.tfstate"
+    bucket       = "nomaos-tfstate-353833416626-eu-west-1"
+    key          = "dev/bootstrap.tfstate"
     region       = "eu-west-1"
     use_lockfile = true
   }

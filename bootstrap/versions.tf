@@ -6,7 +6,8 @@
 # before it can exist:
 #
 #   1. S3 bucket for the prod Terraform state (referenced by prod/versions.tf)
-#   2. GitHub Actions OIDC provider + deploy IAM role (ARN -> AWS_ROLE_ARN_PROD)
+#   2. GitHub Actions OIDC provider + one Terraform IAM role per account
+#      (same role ARN is used for trusted-branch plans and protected applies)
 #
 # Run it with admin credentials in the PROD account (e.g. SSO admin profile):
 #
@@ -19,7 +20,7 @@
 # =============================================================================
 
 terraform {
-  required_version = ">= 1.6.0"
+  required_version = ">= 1.11.0"
 
   required_providers {
     aws = {

@@ -3,8 +3,8 @@
 # devops.yml. Copy this whole folder into .github/workflows/.
 #
 # Pull request : metadata -> scans -> tests/coverage -> SonarQube -> Infracost ->
-#                fmt / validate / read-only plan / diff (PR comment)
-# Push         : same checks, read-only plan, then deploy-role apply when enabled
+#                fmt / validate only (no AWS credentials or remote state access)
+# Trusted push : same checks -> remote plan with the account role -> protected apply
 # =============================================================================
 name: terraform-pipeline
 
@@ -19,12 +19,8 @@ on:
         description: "GitHub Environment for the apply job (add required reviewers on it for prod)"
         type: string
         required: true
-      role_secret:
-        description: "Name of the repo secret holding the OIDC deploy role ARN"
-        type: string
-        default: ""
       plan:
-        description: "Run a real Terraform plan against the remote state using the read-only plan role"
+        description: "Run a remote-state plan on trusted push events using the account deployment role; PRs remain AWS credential-free"
         type: boolean
         default: true
       deploy:
@@ -47,8 +43,6 @@ on:
         required: true
     secrets:
       AWS_ROLE_ARN:
-        required: false
-      AWS_PLAN_ROLE_ARN:
         required: false
       TF_VAR_MSSQL_SA_PASSWORD:
         required: false
@@ -324,7 +318,7 @@ jobs:
             --tag "${{ inputs.stack }}"
 
   # ---------------------------------------------------------------------------
-  # fmt / validate / plan / diff. On PRs the plan goes into a PR comment.
+  # fmt / validate / plan / diff. PRs get validation status; trusted pushes get remote plans.
   # ---------------------------------------------------------------------------
   terraform-plan:
     name: "fmt / validate / plan (${{ inputs.stack }})"
@@ -333,7 +327,7 @@ jobs:
       id-token: write
       pull-requests: write
     env:
-      TF_WORKSPACE: ${{ inputs.plan && inputs.workspace || '' }}
+      TF_WORKSPACE: ${{ inputs.plan && github.event_name == 'push' && inputs.workspace || '' }}
     needs: [security-scan, terraform-test, sonarqube]
     runs-on: ubuntu-latest
     defaults:
@@ -350,28 +344,33 @@ jobs:
         id: fmt
         run: terraform fmt -check -recursive -diff
 
-      - name: Verify read-only plan role
-        if: inputs.plan
+      # PR validation deliberately does not assume AWS roles or read Terraform
+      # state. Remote plans run only from trusted branch pushes.
+      - name: Verify account role for trusted remote plan
+        if: inputs.plan && github.event_name == 'push'
         env:
-          AWS_PLAN_ROLE_ARN: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
         run: |
-          if [ -z "$AWS_PLAN_ROLE_ARN" ]; then
-            echo "::error::AWS_PLAN_ROLE_ARN is not configured. Create the bootstrap plan role and set the matching GitHub Actions secret before enabling remote plans."
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "::error::AWS_ROLE_ARN is not configured for this account."
             exit 1
           fi
 
-      - name: AWS credentials (read-only OIDC)
-        if: inputs.plan
+      - name: AWS credentials (account OIDC role)
+        if: inputs.plan && github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: terraform init
         id: init
         run: |
-          if [ "${{ inputs.plan }}" = "true" ]; then terraform init -no-color
-          else terraform init -backend=false -no-color; fi
+          if [ "${{ inputs.plan }}" = "true" ] && [ "${{ github.event_name }}" = "push" ]; then
+            terraform init -no-color
+          else
+            terraform init -backend=false -no-color
+          fi
 
       - name: terraform validate
         id: validate
@@ -379,7 +378,7 @@ jobs:
 
       - name: terraform plan
         id: plan
-        if: inputs.plan
+        if: inputs.plan && github.event_name == 'push'
         # Keep identity-provider credentials off third-party scan and reporting
         # actions; only Terraform needs them in order to write SSM SecureStrings.
         env:
@@ -407,7 +406,7 @@ jobs:
 
       - name: Diff summary
         id: diff
-        if: inputs.plan && steps.plan.outcome == 'success'
+        if: inputs.plan && github.event_name == 'push' && steps.plan.outcome == 'success'
         run: |
           python3 - <<'PY' | tee diff.md
           import json
@@ -445,7 +444,7 @@ jobs:
           FMT: ${{ steps.fmt.outcome }}
           INIT: ${{ steps.init.outcome }}
           VALIDATE: ${{ steps.validate.outcome }}
-          PLAN: ${{ steps.plan.outcome }}
+          PLAN: ${{ github.event_name == 'pull_request' && 'not run on PR (no AWS credentials)' || steps.plan.outcome }}
         with:
           script: |
             const fs = require("fs");

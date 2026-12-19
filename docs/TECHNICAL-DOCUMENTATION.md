@@ -47,7 +47,7 @@ infrastructure/
 Each stack directory is a flat, self-contained Terraform root module:
 `versions.tf` (backend + providers), `variables.tf`, `terraform.auto.tfvars` (real values), `locals.tf`, `outputs.tf`, one file per concern, `imports.tf` (one-shot adoption), `checkov.yml`, `trivy.yml`, `tests/`.
 
-**Tooling versions:** CI pins Terraform `1.11.4`; dev requires `>= 1.10` for native S3 lock files and prod requires `>= 1.11` for Terraform test overrides. AWS provider is `~> 5.40` in dev and prod (`~> 5.0` elsewhere), random `~> 3.6`.
+**Tooling versions:** CI pins Terraform `1.11.4`; dev requires `>= 1.10.0` for native S3 lock files, and prod/bootstrap require `>= 1.11.0` for test overrides and the current import workflow. AWS provider is `~> 5.40` in dev and prod (`~> 5.0` elsewhere), random `~> 3.6`.
 
 ---
 
@@ -55,9 +55,9 @@ Each stack directory is a flat, self-contained Terraform root module:
 
 | Branch | Role | Workflow | PR opens / updates | Merge / push |
 |---|---|---|---|---|
-| `devops` | Integration validation | `devops.yml` | Checks and real remote plans for dev, prod and monitoring using read-only roles | Same; apply disabled |
-| `dev` | Dev account | `dev.yml` | Full checks + read-only plan for `dev` | Fresh plan, then **deploys dev** |
-| `main` | Prod account | `prod.yml` | Full checks + read-only plans for `prod` and `monitoring` | Fresh plans, then **deploys prod and monitoring** (after `production` approval) |
+| `devops` | Integration validation | `devops.yml` | Checks, tests and validation; no AWS credentials | Trusted push runs remote plans for dev, prod and monitoring; apply disabled |
+| `dev` | Dev account | `dev.yml` | Full checks, tests and validation; no AWS credentials | Remote plan with the dev role, then **deploys dev** if changes exist |
+| `main` | Prod account | `prod.yml` | Full checks, tests and validation; no AWS credentials | Remote plans with the prod role, then **deploys prod and monitoring** (after `production` approval) |
 
 Recommended flow: feature branch → PR into `devops` (experiment) → PR into `dev` (deploys to dev) → PR from `dev` into `main` (deploys to prod).
 
@@ -95,11 +95,10 @@ terraform apply -var-file=dev.tfvars
 | State bucket | imported | imported |
 | GitHub OIDC provider `token.actions.githubusercontent.com` | imported | imported |
 | Deploy role | `nomaos-dev-github-terraform` (imported) | `agrovesto-prod-github-deploy` (imported) |
-| Deploy permissions | `AdministratorAccess` attachment, imported (`deploy_admin_access = true`; reduction remains a follow-up) | Scoped policy `<role>-policy` (`deploy_admin_access = false`) |
-| Read-only plan role | `nomaos-dev-github-plan` | `agrovesto-prod-github-plan` |
-| Plan permissions | AWS `ReadOnlyAccess` plus S3 state/config reads, scoped SSM parameter reads, KMS decrypt via S3/SSM only, and S3 lock-file writes; explicit denies for secret values and unapproved S3 objects | Same, scoped to prod state and monitoring config |
+| Role permissions | Account-specific inline policy `TerraformPlanAndDeploy`; no `AdministratorAccess` | Account-specific inline policy `TerraformPlanAndDeploy`; no `AdministratorAccess` |
+| Plan role | Same deployment role; no separate plan role | Same deployment role; no separate plan role |
 
-**OIDC trust.** Deploy roles are for trusted pushes and protected GitHub Environments only; pull requests do not trust deploy roles. Dedicated plan roles trust PR tokens plus the approved `devops`/`dev` or `devops`/`main` refs. They can read resource metadata and the stack's Terraform state/configuration, but cannot apply changes, retrieve Secrets Manager values directly, or read log contents. Terraform state can itself contain sensitive values, so only trusted contributors should be allowed to trigger remote plans. Each role also needs its matching Actions secret: `AWS_PLAN_ROLE_ARN_DEV` or `AWS_PLAN_ROLE_ARN_PROD`.
+**OIDC trust.** One role is used per account for trusted-branch remote plans and protected-environment applies. The dev role trusts pushes to `devops` and `dev`, plus the `dev` GitHub Environment subject; the prod role trusts pushes to `devops` and `main`, plus the `production` Environment subject. Pull requests do not trust either deployment role and cannot read remote state. This is deliberate: Terraform state and deployment permissions must not be exposed to arbitrary PR code. Only two AWS role secrets are needed: `AWS_ROLE_ARN_DEV` and `AWS_ROLE_ARN_PROD`.
 
 ---
 
@@ -264,7 +263,7 @@ Settings: `var.rekognition` (`collections`, `liveness_identity_pool`, `liveness_
 
 | Area | Control |
 |---|---|
-| CI access to AWS | GitHub OIDC → read-only plan role on PRs; deploy role only for trusted push apply jobs. No long-lived keys |
+| CI access to AWS | GitHub OIDC → one role per account, used for trusted-push plans and protected applies; PR checks receive no AWS credentials. No long-lived keys |
 | Secrets | Prod bootstraps from the RDS-managed Secrets Manager secret, then can switch to per-service Vault AppRoles/paths (`kv/<service>/prod/appsettings`); Dev uses per-service Vault AppRoles/host env files (`kv/<service>/staging/appsettings`). GitHub deploy credentials stay in GitHub secrets. Never put secret values in `.tf` files |
 | Encryption | KMS CMKs for SNS, Vault and monitoring (EFS/S3); SSE on all buckets. RDS `migration-prod` is unencrypted (known gap, see §16) |
 | Buckets | Public access blocked and TLS-only policies on every bucket |
@@ -283,7 +282,7 @@ Workflow definitions are maintained directly in `.github/workflows/` and invoke 
 | `terraform-pipeline.yml` | Reusable pipeline for one stack |
 | `dev.yml` | Triggers on any PR into / push to `dev` |
 | `prod.yml` | Triggers on any PR into / push to `main` (prod, then monitoring with `workspace: monitoring`) |
-| `devops.yml` | Triggers on `devops`: checks and read-only remote plans for all three stacks; apply disabled |
+| `devops.yml` | Triggers on `devops`: PRs validate without AWS; trusted pushes run remote plans for all three stacks; apply disabled |
 
 **Pipeline jobs**
 
@@ -292,11 +291,11 @@ Workflow definitions are maintained directly in `.github/workflows/` and invoke 
 3. **Test and coverage**: `terraform test` plus `scripts/tf_coverage.py --fail-under 95`.
 4. **SonarQube**: quality gate (skipped with a notice if `SONAR_TOKEN` is missing).
 5. **Infracost**: cost breakdown; on PRs, a cost diff comment against the target branch.
-6. **fmt / validate / plan**: `terraform fmt -check`, `validate`, then a real remote-state plan under the read-only role. The plan emits a change summary and PR comment. Lock-file writes are the only state-bucket mutation permitted to this role.
-7. **Apply** (trusted push only, and only when the read-only plan reports changes): the protected deploy job generates a fresh plan against current state and applies it inside the GitHub Environment.
+6. **fmt / validate / plan**: all PRs run `fmt`, `init -backend=false` and `validate` without AWS credentials. Trusted pushes to approved branches assume the account's single `AWS_ROLE_ARN`, initialize the remote backend, and emit a plan/change summary.
+7. **Apply** (trusted push only, and only when the remote plan reports changes): the protected Environment job uses that same account role to generate a fresh plan against current state and apply it.
 
-**Required repository secrets:** `AWS_PLAN_ROLE_ARN_DEV`, `AWS_PLAN_ROLE_ARN_PROD`, `AWS_ROLE_ARN_DEV`, `AWS_ROLE_ARN_PROD`, `TF_VAR_MSSQL_SA_PASSWORD_DEV`, `SONAR_TOKEN`, `SONAR_HOST_URL` (optional), `INFRACOST_API_KEY`. Create the plan roles by applying `bootstrap` separately in each account with its matching `dev.tfvars` or `prod.tfvars`, then store the `plan_role_arn` output in the corresponding Actions secret. Optional GitHub UI login uses `GRAFANA_GITHUB_CLIENT_ID`, `GRAFANA_GITHUB_CLIENT_SECRET`, `DEV_GRAFANA_GITHUB_CLIENT_ID`, `DEV_GRAFANA_GITHUB_CLIENT_SECRET`, and the four `SONARQUBE_GITHUB_*` GitHub App secrets. Both Grafana environments and SonarQube enforce the team role matrix in [`github-sso.md`](github-sso.md); production Grafana is deployed by `monitoring/`.
-**Required Environments:** `dev`, `production` (with reviewers).
+**Required repository secrets:** `AWS_ROLE_ARN_DEV`, `AWS_ROLE_ARN_PROD`, `TF_VAR_MSSQL_SA_PASSWORD_DEV`, `SONAR_TOKEN`, `SONAR_HOST_URL` (optional), `INFRACOST_API_KEY`. Attach the account-specific `TerraformPlanAndDeploy` inline policy to each role, remove `AdministratorAccess`, and store the role ARNs as the two Actions secrets. The bootstrap manages OIDC trust and state resources; it does not own the inline permission policy. Optional GitHub UI login uses `GRAFANA_GITHUB_CLIENT_ID`, `GRAFANA_GITHUB_CLIENT_SECRET`, `DEV_GRAFANA_GITHUB_CLIENT_ID`, `DEV_GRAFANA_GITHUB_CLIENT_SECRET`, and the four `SONARQUBE_GITHUB_*` GitHub App secrets. Both Grafana environments and SonarQube enforce the team role matrix in [`github-sso.md`](github-sso.md); production Grafana is deployed by `monitoring/`.
+**Required Environments:** `dev`, `production`; require reviewers on `production` and restrict deployment branches to the intended release branch.
 
 ---
 
@@ -329,10 +328,10 @@ python3 scripts/tf_coverage.py dev --fail-under 95
 Full commands are in `docs/import-runbook.md`.
 
 1. **bootstrap** in each account: the plan must show only imports and in-place updates.
-2. **dev**: PR into `dev` → review the plan comment → merge.
+2. **dev**: PR into `dev` → review checks/tests → merge; the trusted push plans and applies dev if changes exist.
    Before merging, check that nothing uses the default SG `sg-032197de8d143373f` (its rules will be removed):
    `aws ec2 describe-network-interfaces --filters Name=group-id,Values=sg-032197de8d143373f`
-3. **prod**: PR into `main` → review → merge → approve the `production` environment.
+3. **prod**: PR into `main` → review checks/tests → merge; the trusted push plans prod, then the protected `production` Environment gates apply. Monitoring follows prod.
 4. **monitoring**: runs automatically after prod.
 
 **Gate for every apply: 0 to destroy, nothing marked REPLACE.** Imported rows may only show tag or intended changes. Stop and investigate otherwise.

@@ -1,20 +1,13 @@
 # Bootstrap import for the PROD account (221434544570).
 #   AWS_PROFILE=agrovesto-prod terraform plan -state=prod.tfstate -var-file=prod.tfvars
-account_id           = "221434544570"
-deploy_role_name     = "agrovesto-prod-github-deploy" # created by this module
-import_deploy_policy = true
+account_id       = "221434544570"
+environment      = "prod"
+deploy_role_name = "agrovesto-prod-github-deploy"
 
-# PR plans use this read-only role; main pushes use the deploy role only for apply.
-plan_role_name = "agrovesto-prod-github-plan"
-plan_github_sub_patterns = [
-  "repo:Agrovesto@101108012/infrastructure@1360104538:pull_request",
+# The same role performs remote plans on trusted branch pushes and applies
+# inside the protected production GitHub Environment. PRs do not assume it.
+github_sub_patterns = [
   "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/devops",
-  "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/main"
-]
-state_object_key = "prod/bootstrap.tfstate"
-plan_s3_object_arns = [
-  "arn:aws:s3:::agrovesto-prod-config-221434544570/*"
-]
-plan_ssm_parameter_arns = [
-  "arn:aws:ssm:eu-west-1:221434544570:parameter/agrovesto-prod/*"
+  "repo:Agrovesto@101108012/infrastructure@1360104538:ref:refs/heads/main",
+  "repo:Agrovesto@101108012/infrastructure@1360104538:environment:production"
 ]
