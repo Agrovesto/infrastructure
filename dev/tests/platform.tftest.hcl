@@ -4,7 +4,15 @@
 # dependencies between these pieces)
 # =============================================================================
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  override_resource {
+    target = aws_sns_topic.rekognition_video
+    values = {
+      arn = "arn:aws:sns:eu-west-1:123456789012:agrovesto-dev-rekognition-video"
+    }
+    override_during = plan
+  }
+}
 
 override_data {
   target = data.aws_availability_zones.available
