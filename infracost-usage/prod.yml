@@ -98,3 +98,8 @@ resource_usage:
     storage_gb: 0.1
     monthly_data_ingested_gb: 0.1
     monthly_data_scanned_gb: 0
+
+  # Single-instance mq.m7g.large uses a fixed 200 GB EBS data volume.
+  # Configurable smaller volumes are only available to M7g cluster deployments.
+  'aws_mq_broker.rabbitmq[0]':
+    storage_size_gb: 200
