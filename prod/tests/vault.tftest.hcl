@@ -230,3 +230,27 @@ run "vault_task_platform" {
     error_message = "Vault runs at the Fargate floor (256 CPU / 512 MB); bump var.vault_cpu/memory if it OOMs."
   }
 }
+
+
+run "vault_paths_match_application_contracts" {
+  command = plan
+
+  assert {
+    condition = (
+      local.vault_service_paths["onboarding"] == "kv/onboarding/prod/appsettings" &&
+      local.vault_service_paths["input"] == "kv/input-financing/prod/appsetting" &&
+      local.vault_service_paths["wallet"] == "kv/nomaos/prod/appsettings" &&
+      local.vault_service_paths["moneval"] == "kv/moneval/prod/appsettings"
+    )
+    error_message = "Prod Vault paths must match each API's existing configuration contract."
+  }
+
+  assert {
+    condition = (
+      strcontains(file("${path.module}/configure-vault-services.sh"), "M&E's runtime decoder requires Base64-encoded UTF-8 AppRole credentials") &&
+      strcontains(file("${path.module}/ecs.tf"), "Vault__Path") &&
+      strcontains(file("${path.module}/ecs.tf"), "Vault__RoleId")
+    )
+    error_message = "Prod must inject normalized .NET Vault settings and Moneval's Base64 AppRole credentials."
+  }
+}
