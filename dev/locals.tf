@@ -709,19 +709,19 @@ locals {
   )
 
   docker_compose = templatefile("${path.module}/docker-compose.yml.tftpl", {
-    apis              = local.apis_with_otel
+    apis                       = local.apis_with_otel
     vault_service_secret_paths = local.vault_service_secret_paths
-    mssql             = local.mssql
-    vault             = var.vault
-    domain            = var.domain_name
-    rabbitmq          = var.rabbitmq
-    redis             = var.redis
-    sonarqube         = local.sonarqube_runtime
-    sonar_jdbc_url    = local.sonar_jdbc_url
-    sonar_web_baseurl = local.sonar_web_baseurl
-    backup_bucket     = aws_s3_bucket.backup.bucket
-    logging           = local.logging_runtime
-    logging_root      = local.logging_root
+    mssql                      = local.mssql
+    vault                      = var.vault
+    domain                     = var.domain_name
+    rabbitmq                   = var.rabbitmq
+    redis                      = var.redis
+    sonarqube                  = local.sonarqube_runtime
+    sonar_jdbc_url             = local.sonar_jdbc_url
+    sonar_web_baseurl          = local.sonar_web_baseurl
+    backup_bucket              = aws_s3_bucket.backup.bucket
+    logging                    = local.logging_runtime
+    logging_root               = local.logging_root
     sso_proxy = merge(local.github_sso_proxy, {
       config_hash = sha256(local.caddyfile)
     })
