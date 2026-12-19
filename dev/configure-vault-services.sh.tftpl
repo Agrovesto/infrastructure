@@ -251,6 +251,8 @@ for service in "$${services[@]}"; do
 
   tmp_env="$(mktemp "$${env_dir}/.$${service}.env.XXXXXX")"
   {
+    # Legacy variables keep Input and M&E compatible; standard .NET keys
+    # ensure Wallet and Onboarding resolve the same credentials in Development.
     printf 'VAULT_ADDR=%s\n' "$vault_addr"
     printf 'VAULT_KV_MOUNT=%s\n' "$kv_mount"
     secret_path="$(service_secret_path "$service")"
@@ -258,6 +260,13 @@ for service in "$${services[@]}"; do
     printf 'VAULT_SECRET_PATH=%s\n' "$secret_path"
     printf 'VAULT_ROLE_ID=%s\n' "$stored_role_id"
     printf 'VAULT_SECRET_ID=%s\n' "$secret_id"
+    printf 'Vault__Address=%s\n' "$vault_addr"
+    printf 'Vault__Uri=%s\n' "$vault_addr"
+    printf 'Vault__MountPoint=%s\n' "$kv_mount"
+    printf 'Vault__SecretPath=%s\n' "$secret_path"
+    printf 'Vault__Path=%s/%s\n' "$kv_mount" "$secret_path"
+    printf 'Vault__RoleId=%s\n' "$stored_role_id"
+    printf 'Vault__SecretId=%s\n' "$secret_id"
   } >"$tmp_env"
   chown root:docker "$tmp_env"
   chmod 0640 "$tmp_env"
