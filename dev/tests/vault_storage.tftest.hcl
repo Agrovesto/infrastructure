@@ -1,5 +1,5 @@
 # =============================================================================
-# DEV — EC2 app host (nginx + docker compose: 7 APIs, Vault, SQL Server)
+# DEV — EC2 app host (nginx + docker compose: 6 APIs, Vault, SQL Server)
 #
 # Run with:  terraform -chdir=dev init && terraform -chdir=dev test
 # =============================================================================
@@ -185,5 +185,33 @@ run "vault_provider_constraints" {
   assert {
     condition     = can(regex("^[0-9A-Za-z _-]+$", aws_dlm_lifecycle_policy.vault[0].description))
     error_message = "DLM descriptions may contain only alphanumerics, spaces, underscores and hyphens."
+  }
+}
+
+
+run "vault_paths_match_application_contracts" {
+  command = plan
+
+  assert {
+    condition = (
+      local.vault_service_secret_paths["onboarding"] == "onboarding/staging/appsettings" &&
+      local.vault_service_secret_paths["input"] == "input-financing/staging/appsetting" &&
+      local.vault_service_secret_paths["wallet"] == "nomaos/staging/appsettings" &&
+      local.vault_service_secret_paths["moneval"] == "moneval/staging/appsettings"
+    )
+    error_message = "Dev Vault paths must match each API's existing configuration contract."
+  }
+
+  assert {
+    condition     = !contains(keys(var.apis), "agx")
+    error_message = "The Dev API inventory must not recreate the retired AGX service."
+  }
+
+  assert {
+    condition = (
+      strcontains(file("${path.module}/configure-vault-services.sh.tftpl"), "M&E's VaultAppRoleCredentialDecoder") &&
+      strcontains(file("${path.module}/docker-compose.yml.tftpl"), "Vault__Path")
+    )
+    error_message = "Dev must keep the Moneval AppRole encoding and Onboarding combined-path contracts."
   }
 }
