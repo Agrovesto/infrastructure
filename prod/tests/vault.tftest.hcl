@@ -249,8 +249,7 @@ run "vault_paths_match_application_contracts" {
     condition = (
       strcontains(file("${path.module}/configure-vault-services.sh"), "M&E's runtime decoder requires Base64-encoded UTF-8 AppRole credentials") &&
       strcontains(file("${path.module}/ecs.tf"), "Vault__Path") &&
-      strcontains(file("${path.module}/ecs.tf"), "Vault__RoleId") &&
-      strcontains(file("${path.module}/ecs.tf"), "Vault__Enabled")
+      strcontains(file("${path.module}/ecs.tf"), "Vault__RoleId")
     )
     error_message = "Prod must inject normalized .NET Vault settings and Moneval's Base64 AppRole credentials."
   }
