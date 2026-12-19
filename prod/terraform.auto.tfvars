@@ -22,54 +22,54 @@ domain_name = "nomaos.com"
 # cpu 256 / memory 512 is already the smallest Fargate task that exists.
 services = {
   wallet = {
-    image         = "ealen/echo-server:latest"
-    port          = 5001
-    cpu           = 256
-    memory        = 512
-    desired_count = 1
-    subdomain     = "wallet-api"
+    image             = "ealen/echo-server:latest"
+    port              = 5001
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "wallet-api"
     health_check_path = "/health/ready"
-    environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5001" }
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5001" }
   }
   onboarding = {
-    image         = "ealen/echo-server:latest"
-    port          = 5002
-    cpu           = 256
-    memory        = 512
-    desired_count = 1
-    subdomain     = "onboarding-api"
+    image             = "ealen/echo-server:latest"
+    port              = 5002
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "onboarding-api"
     health_check_path = "/health/ready"
-    environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5002" }
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5002" }
   }
   input = {
-    image         = "ealen/echo-server:latest"
-    port          = 5003
-    cpu           = 256
-    memory        = 512
-    desired_count = 1
-    subdomain     = "input-api"
+    image             = "ealen/echo-server:latest"
+    port              = 5003
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "input-api"
     health_check_path = "/health/ready"
-    environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5003" }
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5003" }
   }
   moneval = {
-    image         = "ealen/echo-server:latest"
-    port          = 5004
-    cpu           = 256
-    memory        = 512
-    desired_count = 1
-    subdomain     = "moneval-api"
+    image             = "ealen/echo-server:latest"
+    port              = 5004
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "moneval-api"
     health_check_path = "/health/ready"
-    environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5004" }
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5004" }
   }
   serviceprovider = {
-    image         = "ealen/echo-server:latest"
-    port          = 5005
-    cpu           = 256
-    memory        = 512
-    desired_count = 1
-    subdomain     = "serviceprovider-api"
+    image             = "ealen/echo-server:latest"
+    port              = 5005
+    cpu               = 256
+    memory            = 512
+    desired_count     = 1
+    subdomain         = "serviceprovider-api"
     health_check_path = "/health/ready"
-    environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5005" }
+    environment       = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5005" }
   }
 }
 
