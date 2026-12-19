@@ -22,8 +22,8 @@ resource "aws_secretsmanager_secret_version" "rabbitmq" {
   })
 }
 
-#checkov:skip=CKV2_AWS_5:Amazon MQ attaches this security group to its broker-managed ENIs through aws_mq_broker.rabbitmq.security_groups; the ENIs are AWS-managed and cannot be declared as standalone Terraform resources.
 resource "aws_security_group" "rabbitmq" {
+  #checkov:skip=CKV2_AWS_5:Amazon MQ attaches this security group to its broker-managed ENIs through aws_mq_broker.rabbitmq.security_groups; the ENIs are AWS-managed and cannot be declared as standalone Terraform resources.
   count       = var.rabbitmq.enabled ? 1 : 0
   name        = "${local.name}-rabbitmq"
   description = "Private RabbitMQ: TLS AMQP and HTTPS from authorized ECS services only"
