@@ -1,6 +1,6 @@
 # Trigger CI test run - fix locals string concat and mock policy docs
 terraform {
-  required_version = ">= 1.7.0" /* 1.7+ for mock_provider in terraform test */
+  required_version = ">= 1.10.0" /* native S3 lockfiles + mock_provider in terraform test */
 
   required_providers {
     aws = {
@@ -13,7 +13,8 @@ terraform {
   backend "s3" {
     bucket = "nomaos-tfstate-353833416626-eu-west-1"
     key    = "dev/bootstrap.tfstate"
-    region = "eu-west-1"
+    region       = "eu-west-1"
+    use_lockfile = true
   }
 }
 
