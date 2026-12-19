@@ -969,7 +969,7 @@ if [[ "$DOCKER_HEALTH_OK" != true ||
       "$HOST_HEALTH_OK" != true ||
       "$EDGE_OK" != true ]]; then
 
-  die "deployment completed with health warnings despite the configured override; investigate before considering this release healthy"
+  warn "deployment completed with health warnings under the explicit CONTINUE_ON_HEALTH_FAILURE override; do not promote until investigated"
 else
   ok "all health checks passed"
 fi

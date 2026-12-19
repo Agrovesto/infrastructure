@@ -28,6 +28,7 @@ services = {
     memory        = 512
     desired_count = 1
     subdomain     = "wallet-api"
+    health_check_path = "/health/ready"
     environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5001" }
   }
   onboarding = {
@@ -37,6 +38,7 @@ services = {
     memory        = 512
     desired_count = 1
     subdomain     = "onboarding-api"
+    health_check_path = "/health/ready"
     environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5002" }
   }
   input = {
@@ -46,6 +48,7 @@ services = {
     memory        = 512
     desired_count = 1
     subdomain     = "input-api"
+    health_check_path = "/health/ready"
     environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5003" }
   }
   moneval = {
@@ -55,6 +58,7 @@ services = {
     memory        = 512
     desired_count = 1
     subdomain     = "moneval-api"
+    health_check_path = "/health/ready"
     environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5004" }
   }
   serviceprovider = {
@@ -64,6 +68,7 @@ services = {
     memory        = 512
     desired_count = 1
     subdomain     = "serviceprovider-api"
+    health_check_path = "/health/ready"
     environment   = { ASPNETCORE_ENVIRONMENT = "Production", ASPNETCORE_URLS = "http://+:5005" }
   }
 }
