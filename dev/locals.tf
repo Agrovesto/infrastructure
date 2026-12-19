@@ -454,7 +454,7 @@ locals {
     "OTEL_LOGS_EXPORTER"      = "none"
     "OTEL_TRACES_SAMPLER"     = "parentbased_traceidratio"
     "OTEL_TRACES_SAMPLER_ARG" = "1.0"
-    "OTEL_PROPAGATORS"        = "tracecontext,baggage"
+    "OTEL_PROPAGATORS"        = "tracecontext"
     "OTEL_RESOURCE_ATTRIBUTES" = join(",", [
       "deployment.environment=${var.environment}",
       "service.namespace=${var.project}",
