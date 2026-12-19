@@ -1,6 +1,18 @@
 mock_provider "aws" {}
 mock_provider "random" {}
 
+# The KMS key ARN is computed by AWS. Pin it during plan so the broker
+# encryption contract can be asserted without applying infrastructure.
+override_resource {
+  target          = aws_kms_key.rabbitmq[0]
+  override_during = plan
+  values = {
+    arn                 = "arn:aws:kms:eu-west-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+    key_id              = "11111111-1111-1111-1111-111111111111"
+    enable_key_rotation = true
+  }
+}
+
 override_resource {
   target          = aws_security_group.rabbitmq_clients[0]
   override_during = plan
