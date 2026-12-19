@@ -6,7 +6,6 @@ umask 077
 
 readonly environment="${environment}"
 readonly kv_mount="${kv_mount}"
-readonly path_environment="${path_environment}"
 readonly env_dir="${env_dir}"
 readonly policy_dir="/opt/agrovesto/vault/service-policies"
 readonly vault_container="agrovesto-vault"
@@ -18,11 +17,14 @@ services=(
 %{ endfor ~}
 )
 
-declare -A service_secret_paths=(
+service_secret_path() {
+  case "$1" in
 %{ for service in services ~}
-  ["${service}"]="${service_secret_paths[service]}"
+    "${service}") printf '%s\n' "${service_secret_paths[service]}" ;;
 %{ endfor ~}
-)
+    *) return 1 ;;
+  esac
+}
 
 fail() { printf 'Vault service setup refused: %s\n' "$1" >&2; exit 1; }
 
@@ -251,7 +253,7 @@ for service in "$${services[@]}"; do
   {
     printf 'VAULT_ADDR=%s\n' "$vault_addr"
     printf 'VAULT_KV_MOUNT=%s\n' "$kv_mount"
-    secret_path="${service_secret_paths[$service]}"
+    secret_path="$(service_secret_path "$service")"
     [[ -n "$secret_path" ]] || fail "no Vault secret path is configured for $service"
     printf 'VAULT_SECRET_PATH=%s\n' "$secret_path"
     printf 'VAULT_ROLE_ID=%s\n' "$stored_role_id"
