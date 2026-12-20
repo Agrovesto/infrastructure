@@ -118,6 +118,11 @@ jobs:
             exit 1
           fi
 
+          # Export immediately so the always() cleanup step can terminate an
+          # established remote session even if local port readiness later fails.
+          echo "SSM_SQL_SESSION_ID=$session_id" >> "$GITHUB_ENV"
+          echo "SSM_SQL_TUNNEL_PID=$tunnel_pid" >> "$GITHUB_ENV"
+
           ready=false
           for attempt in $(seq 1 30); do
             if python3 - <<'PY'
@@ -148,8 +153,6 @@ jobs:
 
           echo "session_id=$session_id" >> "$GITHUB_OUTPUT"
           echo "tunnel_pid=$tunnel_pid" >> "$GITHUB_OUTPUT"
-          echo "SSM_SQL_SESSION_ID=$session_id" >> "$GITHUB_ENV"
-          echo "SSM_SQL_TUNNEL_PID=$tunnel_pid" >> "$GITHUB_ENV"
 
       - name: Initialize database Terraform state
         working-directory: dev/databases
