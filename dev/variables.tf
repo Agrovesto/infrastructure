@@ -801,7 +801,7 @@ variable "logging" {
       alloy         = 192
       grafana       = 192
       prometheus    = 384
-      cadvisor      = 128
+      cadvisor      = 192
       node-exporter = 48
       alertmanager  = 64
       # python-tds plus the interpreter; the queries return few rows.
