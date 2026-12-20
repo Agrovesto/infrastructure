@@ -162,7 +162,8 @@ apis = {
 # would be harmless (the union is deduplicated) but would create the database
 # with the wrong collation if the two ever disagreed.
 # Removing a name stops managing its creation; it does not DROP a live database.
-# This list also feeds backup scripts generated during host bootstrap.
+# This list is only the optional database-bootstrap set. Nightly backups discover
+# every online user database at runtime, including adopted Nomaos and AGX databases.
 mssql_databases = ["wallet", "onboarding", "input", "moneval", "serviceprovider"]
 
 # --- Redis (shared cache for the APIs) -----------------------------------------
