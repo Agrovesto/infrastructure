@@ -180,18 +180,6 @@ run "container_memory_alerts_ignore_unlimited_containers" {
   }
 }
 
-run "container_memory_alerts_ignore_unlimited_containers" {
-  command = plan
-
-  assert {
-    condition = (
-      strcontains(local.prometheus_rules, "container_spec_memory_limit_bytes{name=~\"agrovesto-.+\"} > 0") &&
-      strcontains(file("alertmanager.yml.tftpl"), "repeat_interval: 12h") &&
-      strcontains(local.docker_compose, "mem_limit: 192M")
-    )
-    error_message = "Memory alerts must ignore containers without an actual cgroup memory cap, warning emails should repeat every 12 hours, and cAdvisor has headroom above its observed usage."
-  }
-}
 
 run "compose_services" {
   command = plan
