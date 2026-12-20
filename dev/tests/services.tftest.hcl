@@ -62,7 +62,7 @@ variables {
   ami_id            = "ami-0123456789abcdef0"
   domain_name       = "nomaos.com"
   mssql_sa_password = "Str0ng!TestOnly" # ggignore - test fixture, not a credential
-  mssql_databases   = ["wallet", "onboarding", "input", "moneval", "serviceprovider"]
+  mssql_databases   = ["wallet", "onboarding", "input", "moneval", "serviceprovider", "nomaosdb", "agxdb"]
 
   apis = {
     nomaos = {
@@ -111,6 +111,25 @@ variables {
     }
   }
 }
+# -----------------------------------------------------------------------------
+# Adopted Nomaos and AGX databases
+# -----------------------------------------------------------------------------
+
+run "adopted_databases_are_bootstrapped_idempotently" {
+  command = plan
+
+  assert {
+    condition = (
+      contains(var.mssql_databases, "nomaosdb") &&
+      contains(var.mssql_databases, "agxdb") &&
+      strcontains(local.init_sql, "IF DB_ID(N'nomaosdb') IS NULL CREATE DATABASE [nomaosdb];") &&
+      strcontains(local.init_sql, "IF DB_ID(N'agxdb') IS NULL CREATE DATABASE [agxdb];") &&
+      !strcontains(local.init_sql, "DROP DATABASE")
+    )
+    error_message = "Existing Nomaos and AGX databases are declared in the bootstrap set, but are created only when missing and are never dropped by this script."
+  }
+}
+
 # -----------------------------------------------------------------------------
 # The SonarQube database: collation, snapshot isolation, and a scoped login
 # -----------------------------------------------------------------------------
