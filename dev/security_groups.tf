@@ -27,12 +27,18 @@ resource "aws_security_group" "ec2" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  ingress {
-    description = "SSH"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = var.allowed_ssh_cidrs
+  # An empty allow-list means SSM-only access. Do not emit an ingress block
+  # with an empty set of CIDR sources; it is not a valid/meaningful SSH rule.
+  dynamic "ingress" {
+    for_each = length(var.allowed_ssh_cidrs) > 0 ? [var.allowed_ssh_cidrs] : []
+
+    content {
+      description = "SSH"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = ingress.value
+    }
   }
 
   egress {
