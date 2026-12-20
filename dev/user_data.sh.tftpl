@@ -348,26 +348,14 @@ done
 INIT
 chmod +x /opt/agrovesto/scripts/init-mssql.sh
 
-# Daily backup to S3 (the bucket itself is Terraform's; see dev/s3_backup.tf).
-cat >/opt/agrovesto/scripts/backup-mssql.sh <<'BKP'
-#!/bin/bash
-set -euo pipefail
-source /opt/agrovesto/compose/.env
-STAMP=$(date +%Y%m%d-%H%M)
-mkdir -p /data/mssql/backup
-# Backup each DB via sqlcmd inside the mssql container
-for db in ${db_list}; do
-  docker exec agrovesto-mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C \
-    -Q "BACKUP DATABASE [$db] TO DISK = N'/var/opt/mssql/backup/$db-$STAMP.bak' WITH COMPRESSION, INIT"
-done
-%{ if sonarqube.on_postgres ~}
-# SonarQube's PostgreSQL (custom-format dump, restorable with pg_restore)
-docker exec agrovesto-sonarqube-db pg_dump -U ${sonarqube.database_username} -Fc ${sonarqube.database_name} >"/data/mssql/backup/sonarqube-pg-$STAMP.dump"
-%{ endif ~}
-aws s3 sync /data/mssql/backup "s3://$BACKUP_BUCKET/mssql/$STAMP/" --region "$AWS_REGION"
-find /data/mssql/backup -type f -mtime +3 -delete || true
-BKP
-chmod +x /opt/agrovesto/scripts/backup-mssql.sh
+# The backup script is delivered as an independent, versioned host-config
+# object. Its SSM association updates an existing host without reconciling
+# Compose or restarting the running Vault container.
+test -s /opt/agrovesto/scripts/backup-mssql.sh || {
+  echo "FATAL: MSSQL backup script did not sync from s3://${host_config_bucket}" >&2
+  exit 1
+}
+chmod 0750 /opt/agrovesto/scripts/backup-mssql.sh
 echo "0 2 * * * root /opt/agrovesto/scripts/backup-mssql.sh >> /var/log/mssql-backup.log 2>&1" >/etc/cron.d/mssql-backup
 
 cd /opt/agrovesto/compose
