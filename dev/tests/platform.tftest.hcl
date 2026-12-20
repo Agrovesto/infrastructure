@@ -236,6 +236,14 @@ run "backup_bucket" {
   command = plan
 
   assert {
+    condition = (
+      aws_s3_bucket.backup.force_destroy == false &&
+      strcontains(file("s3_backup.tf"), "prevent_destroy = true")
+    )
+    error_message = "Terraform must not empty a non-empty backup bucket and must prevent its accidental destruction."
+  }
+
+  assert {
     condition     = aws_s3_bucket_public_access_block.backup.block_public_acls == true
     error_message = "The backup bucket must block public ACLs."
   }
