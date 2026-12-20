@@ -149,17 +149,17 @@ run "sonar_database_bootstrap" {
   }
 }
 
-run "sonar_database_in_backup_set" {
+run "sonar_database_in_mssql_bootstrap_and_backup_script" {
   command = plan
 
   assert {
     condition     = contains(local.mssql_all_databases, var.sonarqube.database_name) && !contains(var.mssql_databases, var.sonarqube.database_name)
-    error_message = "SonarQube's database is added to the created-and-backed-up set without having to be listed twice."
+    error_message = "SonarQube is added to the idempotent MSSQL bootstrap set without having to be listed twice."
   }
 
   assert {
     condition     = length(local.mssql_all_databases) == length(var.mssql_databases) + 1
-    error_message = "Exactly one database is added."
+    error_message = "Exactly one extra database is included in the MSSQL bootstrap set."
   }
 
   assert {
