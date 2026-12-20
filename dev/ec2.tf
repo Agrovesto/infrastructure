@@ -31,7 +31,6 @@ resource "aws_instance" "app" {
     aws_region      = var.aws_region
     ecr_registry    = local.ecr_registry
 
-    db_list            = join(" ", local.mssql_all_databases)
     host_config_bucket = local.host_config_bucket
 
     vault = var.vault
@@ -87,6 +86,7 @@ resource "aws_instance" "app" {
 
   depends_on = [
     aws_s3_object.host_config,
+    aws_s3_object.mssql_backup_script,
     aws_iam_role_policy.ec2,
   ]
 

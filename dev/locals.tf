@@ -126,11 +126,9 @@ locals {
   # dev/sonarqube.tf and the password parameter in dev/host_config.tf.
   # ---------------------------------------------------------------------------
 
-  # The databases that actually get created and backed up: the caller's list plus
-  # SonarQube's, unioned here rather than requiring it to be listed in two places.
-  # Listing it twice is harmless — the union is deduplicated — but forgetting to
-  # add it to mssql_databases would otherwise mean a database that is created and
-  # never backed up, or the reverse.
+  # The databases included in the idempotent bootstrap: the caller's list
+  # plus SonarQube's when it uses MSSQL. The nightly backup has a separate,
+  # runtime-discovered inventory so adopted databases are covered too.
   sonarqube_on_mssql    = var.sonarqube.enabled && var.sonarqube.database_engine == "mssql"
   sonarqube_on_postgres = var.sonarqube.enabled && var.sonarqube.database_engine == "postgres"
 
@@ -138,6 +136,14 @@ locals {
     var.mssql_databases,
     local.sonarqube_on_mssql ? [var.sonarqube.database_name] : [],
   ))
+
+  # Runtime backup inventory is discovered from SQL Server, not this create-list:
+  # adopted databases must be backed up even if Terraform does not create them.
+  mssql_backup_script = templatefile("${path.module}/mssql-backup.sh.tftpl", {
+    sonarqube_on_postgres       = local.sonarqube_on_postgres
+    sonarqube_database_username = var.sonarqube.database_username
+    sonarqube_database_name     = var.sonarqube.database_name
+  })
 
   # 1433 is the container port, not var.mssql_host_port: that one is the host
   # publish (127.0.0.1:<host_port> -> 1433). SonarQube talks to SQL Server over

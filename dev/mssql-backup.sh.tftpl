@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Back up every online, non-system SQL Server database on this host.
+# Runtime discovery keeps adopted databases (including Nomaos and AGX) covered
+# without asking Terraform to create them.
+set -Eeuo pipefail
+umask 077
+
+readonly compose_env="/opt/agrovesto/compose/.env"
+readonly sql_container="agrovesto-mssql"
+readonly sqlcmd="/opt/mssql-tools18/bin/sqlcmd"
+readonly host_backup_dir="/data/mssql/backup"
+readonly container_backup_dir="/var/opt/mssql/backup"
+
+fail() {
+  printf 'MSSQL backup failed: %s\n' "$1" >&2
+  exit 1
+}
+
+[[ -r "$compose_env" ]] || fail "Compose environment file is missing"
+set -a
+# shellcheck disable=SC1090
+source "$compose_env"
+set +a
+
+: "$${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is missing from the Compose environment}"
+: "$${BACKUP_BUCKET:?BACKUP_BUCKET is missing from the Compose environment}"
+: "$${AWS_REGION:?AWS_REGION is missing from the Compose environment}"
+command -v docker >/dev/null 2>&1 || fail "Docker is not installed"
+command -v aws >/dev/null 2>&1 || fail "AWS CLI is not installed"
+command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is not installed"
+
+stamp="$(date -u +%Y%m%d-%H%M%S)"
+install -d -o root -g root -m 0700 "$host_backup_dir"
+
+# -h -1 removes headers, -W removes trailing spaces, and -b propagates SQL
+# errors. Only online user databases are selected; system databases and
+# snapshots are excluded. SQLCMDPASSWORD avoids exposing the password in -P args.
+database_names="$(
+  docker exec -e "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD" "$sql_container" "$sqlcmd" \
+    -S localhost -U sa -C -b -h -1 -W -w 65535 \
+    -Q "SET NOCOUNT ON; SELECT name FROM sys.databases WHERE database_id > 4 AND state_desc = N'ONLINE' AND source_database_id IS NULL ORDER BY name;"
+)" || fail "could not enumerate online user databases"
+
+[[ -n "$database_names" ]] || fail "SQL Server returned no online user databases; refusing to publish an empty backup"
+
+backup_count=0
+while IFS= read -r database_name; do
+  database_name="$(printf '%s' "$database_name" | tr -d '\r' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+  [[ -n "$database_name" ]] || continue
+
+  # SQL Server identifiers escape a closing bracket by doubling it. The backup
+  # filename is separately sanitised and hash-suffixed to avoid path traversal
+  # and collisions between names that normalise to the same filename.
+  database_identifier="$${database_name//]/]]}"
+  file_component="$(printf '%s' "$database_name" | LC_ALL=C tr -cs '[:alnum:]_.-' '_' | cut -c1-80)"
+  database_hash="$(printf '%s' "$database_name" | sha256sum | cut -c1-12)"
+  backup_file="$${file_component}-$${database_hash}-$${stamp}.bak"
+
+  printf 'Backing up SQL Server database: %s\n' "$database_name"
+  docker exec -e "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD" "$sql_container" "$sqlcmd" \
+    -S localhost -U sa -C -b -l 30 \
+    -Q "BACKUP DATABASE [$database_identifier] TO DISK = N'$container_backup_dir/$backup_file' WITH COMPRESSION, INIT;" \
+    || fail "BACKUP DATABASE failed for $database_name"
+
+  backup_count=$((backup_count + 1))
+done <<< "$database_names"
+
+(( backup_count > 0 )) || fail "no database rows were processed; refusing to publish an empty backup"
+
+%{ if sonarqube_on_postgres ~}
+# SonarQube on PostgreSQL is not included in sys.databases; preserve its separate
+# custom-format backup when that database engine is selected.
+docker exec agrovesto-sonarqube-db pg_dump -U ${sonarqube_database_username} -Fc ${sonarqube_database_name} >"$host_backup_dir/sonarqube-pg-$stamp.dump"
+%{ endif ~}
+
+aws s3 sync "$host_backup_dir" "s3://$BACKUP_BUCKET/mssql/$stamp/" --region "$AWS_REGION" --only-show-errors
+find "$host_backup_dir" -type f -mtime +3 -delete || true
+printf 'MSSQL backup completed: %s online user database(s) uploaded to s3://%s/mssql/%s/\n' "$backup_count" "$BACKUP_BUCKET" "$stamp"
+
+unset MSSQL_SA_PASSWORD
