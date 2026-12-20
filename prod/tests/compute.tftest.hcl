@@ -1089,10 +1089,10 @@ run "slack_alerts_route_to_existing_sns_topic" {
   assert {
     condition = (
       length(aws_chatbot_slack_channel_configuration.alerts) == 1 &&
-      one(aws_chatbot_slack_channel_configuration.alerts).sns_topic_arns == [aws_sns_topic.alerts.arn] &&
+      toset(one(aws_chatbot_slack_channel_configuration.alerts).sns_topic_arns) == toset([aws_sns_topic.alerts.arn]) &&
       one(aws_chatbot_slack_channel_configuration.alerts).slack_team_id == var.slack_workspace_id &&
       one(aws_chatbot_slack_channel_configuration.alerts).slack_channel_id == var.slack_alerts_channel_id &&
-      one(aws_chatbot_slack_channel_configuration.alerts).guardrail_policy_arns == ["arn:aws:iam::aws:policy/ReadOnlyAccess"]
+      toset(one(aws_chatbot_slack_channel_configuration.alerts).guardrail_policy_arns) == toset(["arn:aws:iam::aws:policy/ReadOnlyAccess"])
     )
     error_message = "The PROD Slack channel must subscribe to the existing SNS alerts topic and use a read-only channel guardrail."
   }
