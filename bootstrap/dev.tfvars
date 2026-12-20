@@ -19,12 +19,16 @@ github_sub_patterns = [
 ]
 
 # The TerraformPlanAndDeploy inline policy on nomaos-dev-github-terraform is
-# managed outside this bootstrap. Merge both least-privilege statements into it:
+# managed outside this bootstrap. Merge the least-privilege statements into it:
 # - docs/iam/dev-terraform-plan-and-deploy-ssm-tags-statement.json grants
 #   ListTagsForResource on dev SSM parameters and associations.
 # - docs/iam/dev-terraform-plan-and-deploy-ssm-association-tag-write-statement.json
-#   grants AddTagsToResource/RemoveTagsFromResource only on SSM association ARNs.
-# AddTagsToResource is required when Terraform creates aws_ssm_association.
+#   grants AddTagsToResource/RemoveTagsFromResource on SSM association ARNs.
+# - docs/iam/dev-terraform-plan-and-deploy-ssm-port-forwarding-statement.json
+#   permits the SQL-state workflow to port-forward only to tagged DEV instances
+#   using AWS-StartPortForwardingSession, then close its own SSM session.
+# AddTagsToResource is needed for aws_ssm_association; port forwarding is needed
+# by the separate dev/databases state, not by the normal AWS infrastructure plan.
 
 # The role was not created by this module, so its policy may not be named
 # "<role>-policy". List what is attached first:
