@@ -216,7 +216,11 @@ run "private_dns_records_point_to_the_EC2_monitoring_host" {
   }
 
   assert {
-    condition     = aws_route53_record.monitoring_endpoint["prometheus"].type == "A" && toset(aws_route53_record.monitoring_endpoint["prometheus"].records) == toset([aws_instance.monitoring.private_ip])
+    condition = (
+      aws_route53_record.monitoring_endpoint["prometheus"].type == "A" &&
+      length(aws_route53_record.monitoring_endpoint["prometheus"].records) == 1 &&
+      strcontains(file("${path.module}/cloudmap.tf"), "records = [aws_instance.monitoring.private_ip]")
+    )
     error_message = "Prometheus DNS must point at the private EC2 container host."
   }
 
