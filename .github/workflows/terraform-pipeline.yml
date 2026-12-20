@@ -213,9 +213,9 @@ jobs:
       - name: Validate DEV SQL database state root
         if: inputs.stack == 'dev'
         run: |
-          terraform -chdir=dev/databases init -backend=false -no-color
-          terraform -chdir=dev/databases fmt -check -recursive -diff
-          terraform -chdir=dev/databases validate -no-color
+          terraform -chdir=databases init -backend=false -no-color
+          terraform -chdir=databases fmt -check -recursive -diff
+          terraform -chdir=databases validate -no-color
 
       - name: Coverage gate (${{ inputs.coverage_fail_under }}%)
         run: |
