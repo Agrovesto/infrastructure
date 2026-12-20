@@ -31,10 +31,12 @@ resource "aws_ssm_association" "mssql_backup_script_refresh" {
       "bash <<'AGROVESTO_MSSQL_BACKUP_INSTALL'",
       "set -euo pipefail",
       "install -d -o root -g root -m 0750 /opt/agrovesto/scripts",
-      "aws s3 cp s3://${aws_s3_bucket.host_config.bucket}/scripts/backup-mssql.sh /opt/agrovesto/scripts/backup-mssql.sh --region ${var.aws_region} --only-show-errors",
-      "chown root:root /opt/agrovesto/scripts/backup-mssql.sh",
-      "chmod 0750 /opt/agrovesto/scripts/backup-mssql.sh",
-      "bash -n /opt/agrovesto/scripts/backup-mssql.sh",
+      "tmp=/opt/agrovesto/scripts/.backup-mssql.sh.new",
+      "aws s3 cp s3://${aws_s3_bucket.host_config.bucket}/scripts/backup-mssql.sh \\"$tmp\\" --region ${var.aws_region} --only-show-errors",
+      "chown root:root \\"$tmp\\"",
+      "chmod 0750 \\"$tmp\\"",
+      "bash -n \\"$tmp\\"",
+      "mv -f \\"$tmp\\" /opt/agrovesto/scripts/backup-mssql.sh",
       "AGROVESTO_MSSQL_BACKUP_INSTALL",
     ])
   }
