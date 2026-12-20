@@ -286,6 +286,7 @@ run "vault_ec2_host_is_prepared_without_switching_the_active_writer" {
   assert {
     condition     = aws_instance.vault_host[0].associate_public_ip_address == false
     error_message = "The EC2 Vault host must not receive a public IP."
+  }
 
   assert {
     condition     = aws_instance.vault_host[0].ebs_optimized == true
@@ -295,7 +296,6 @@ run "vault_ec2_host_is_prepared_without_switching_the_active_writer" {
   assert {
     condition     = aws_instance.vault_host[0].monitoring == true
     error_message = "Detailed EC2 monitoring must be enabled for the Vault host."
-  }
   }
 
   assert {
