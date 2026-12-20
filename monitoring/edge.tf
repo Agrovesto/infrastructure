@@ -191,7 +191,7 @@ resource "aws_ecs_service" "edge" {
   task_definition = aws_ecs_task_definition.edge.arn
   desired_count   = 1
 
-  launch_type     = "EC2"
+  launch_type = "EC2"
 
 
   enable_execute_command = true

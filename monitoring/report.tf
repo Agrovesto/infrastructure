@@ -129,8 +129,8 @@ resource "aws_cloudwatch_event_target" "report" {
   ecs_target {
     task_count          = 1
     task_definition_arn = aws_ecs_task_definition.report[0].arn
-    launch_type     = "EC2"
-    }
+    launch_type         = "EC2"
+  }
 
   depends_on = [aws_instance.monitoring]
 
