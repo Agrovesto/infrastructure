@@ -126,7 +126,7 @@ data "aws_iam_policy_document" "vault_task" {
 }
 
 resource "aws_iam_role" "vault_task" {
-  count = local.vault_fargate_enabled
+  count = local.vault_fargate_enabled ? 1 : 0
 
   name               = "${local.name}-vault-task-role"
   assume_role_policy = can(jsondecode(data.aws_iam_policy_document.ecs_execution_assume.json)) ? data.aws_iam_policy_document.ecs_execution_assume.json : "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -135,7 +135,7 @@ resource "aws_iam_role" "vault_task" {
 }
 
 resource "aws_iam_role_policy" "vault_task" {
-  count = local.vault_fargate_enabled
+  count = local.vault_fargate_enabled ? 1 : 0
 
   name   = "${local.name}-vault-task-policy"
   role   = aws_iam_role.vault_task[0].id
@@ -156,7 +156,7 @@ resource "aws_cloudwatch_log_group" "vault" {
 }
 
 resource "aws_ecs_task_definition" "vault" {
-  count = local.vault_fargate_enabled
+  count = local.vault_fargate_enabled ? 1 : 0
 
   family                   = "${local.name}-vault"
   requires_compatibilities = ["FARGATE"]
@@ -258,7 +258,7 @@ resource "aws_ecs_task_definition" "vault" {
 }
 
 resource "aws_ecs_service" "vault" {
-  count = local.vault_fargate_enabled
+  count = local.vault_fargate_enabled ? 1 : 0
 
   name            = "vault"
   cluster         = aws_ecs_cluster.main.id
@@ -298,7 +298,7 @@ resource "aws_ecs_service" "vault" {
 # -- ALB target group + host-header rule -------------------------------------------
 
 resource "aws_lb_target_group" "vault" {
-  count = local.vault_fargate_enabled
+  count = local.vault_fargate_enabled ? 1 : 0
 
   name                 = "${local.name}-vault"
   port                 = var.vault_port
