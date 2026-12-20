@@ -158,13 +158,11 @@ apis = {
 
 # `sonar` is deliberately NOT in this list: it is added automatically by
 # local.mssql_all_databases when SonarQube uses MSSQL, so it gets the required
-# collation. Nomaos and AGX already exist on this SQL Server host; declaring their
-# names here is safe because init-dbs.sql creates a database only when DB_ID is
-# NULL. Existing databases and their contents are left untouched.
-# The nightly backup independently discovers every online user database.
-# Removing a name stops managing its creation; it does not DROP a live database.
-# This list is only the idempotent database-bootstrap set.
-mssql_databases = ["wallet", "onboarding", "input", "moneval", "serviceprovider", "nomaosdb", "agxdb"]
+# collation. Existing Nomaos (nomaosdb) and AGX (agxdb) databases are managed
+# separately in dev/databases with their own Terraform state and import blocks.
+# Keep them out of init-dbs.sql so the host bootstrap cannot silently recreate
+# either application database. The nightly backup discovers all online user DBs.
+mssql_databases = ["wallet", "onboarding", "input", "moneval", "serviceprovider"]
 
 # --- Redis (shared cache for the APIs) -----------------------------------------
 # Reachable from every API container as redis:6379 over the compose network; the
