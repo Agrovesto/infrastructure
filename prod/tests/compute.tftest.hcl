@@ -558,17 +558,17 @@ run "container_definitions_with_vault_aws_iam" {
   assert {
     condition = alltrue([
       for name, value in {
-        VAULT_AUTH_METHOD = "aws"
-        VAULT_AWS_ROLE = "wallet"
-        VAULT_AWS_REGION = var.aws_region
+        VAULT_AUTH_METHOD       = "aws"
+        VAULT_AWS_ROLE          = "wallet"
+        VAULT_AWS_REGION        = var.aws_region
         VAULT_AWS_IAM_SERVER_ID = var.vault_aws_iam_server_id
-        Vault__AuthMethod = "aws"
-        Vault__AwsRole = "wallet"
-        Vault__AwsRegion = var.aws_region
-        Vault__AwsIamServerId = var.vault_aws_iam_server_id
-      } : contains([
-        for entry in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment :
-        "${entry.name}=${entry.value}"
+        Vault__AuthMethod       = "aws"
+        Vault__AwsRole          = "wallet"
+        Vault__AwsRegion        = var.aws_region
+        Vault__AwsIamServerId   = var.vault_aws_iam_server_id
+        } : contains([
+          for entry in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment :
+          "${entry.name}=${entry.value}"
       ], "${name}=${value}")
     ])
     error_message = "AWS IAM Vault mode injects the task-role name, region and anti-replay ID in legacy and .NET settings."
@@ -923,9 +923,9 @@ run "iam_documents_and_wiring" {
   assert {
     condition = (
       one([for statement in data.aws_iam_policy_document.vault_task.statement : statement.actions
-        if statement.sid == "ResolveApiTaskRoleIdentities"]) == toset(["iam:GetRole"]) &&
+      if statement.sid == "ResolveApiTaskRoleIdentities"]) == toset(["iam:GetRole"]) &&
       toset(one([for statement in data.aws_iam_policy_document.vault_task.statement : statement.resources
-        if statement.sid == "ResolveApiTaskRoleIdentities"])) == toset([for role in values(aws_iam_role.ecs_task_by_service) : role.arn])
+      if statement.sid == "ResolveApiTaskRoleIdentities"])) == toset([for role in values(aws_iam_role.ecs_task_by_service) : role.arn])
     )
     error_message = "Vault may resolve only the per-service ECS IAM task-role identities."
   }

@@ -15,7 +15,7 @@ data "aws_availability_zones" "available" {
 data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
- 
+
 data "aws_ami" "amazon_linux_2023" {
   count       = local.vault_ec2_enabled && var.vault_ami_id == "" ? 1 : 0
   most_recent = true

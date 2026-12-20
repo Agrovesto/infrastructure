@@ -258,8 +258,8 @@ resource "aws_iam_role_policy" "app_rekognition" {
   # Preserve existing application access during identity migration; narrow to
   # API-specific consumers after Rekognition usage has been mapped.
   for_each = var.services
-  name = "${local.name}-${each.key}-app-rekognition"
-  role = aws_iam_role.ecs_task_by_service[each.key].id
+  name     = "${local.name}-${each.key}-app-rekognition"
+  role     = aws_iam_role.ecs_task_by_service[each.key].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

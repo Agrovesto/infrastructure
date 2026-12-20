@@ -42,16 +42,16 @@ resource "aws_iam_role" "ecs_task_by_service" {
 
   tags = merge(local.tags, { Service = each.key, Purpose = "api-task" })
 }
- 
+
 resource "aws_iam_role" "vault_ec2" {
   count = local.vault_ec2_enabled ? 1 : 0
-  name = "${local.name}-vault-ec2-role"
+  name  = "${local.name}-vault-ec2-role"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "ec2.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
   tags = merge(local.tags, { Service = "vault", Purpose = "secrets-store" })
@@ -59,21 +59,21 @@ resource "aws_iam_role" "vault_ec2" {
 
 resource "aws_iam_role_policy" "vault_ec2" {
   count = local.vault_ec2_enabled ? 1 : 0
-  name = "${local.name}-vault-ec2-policy"
-  role = aws_iam_role.vault_ec2[0].id
+  name  = "${local.name}-vault-ec2-policy"
+  role  = aws_iam_role.vault_ec2[0].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Sid = "VaultKmsAutoUnseal"
-        Effect = "Allow"
-        Action = ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"]
+        Sid      = "VaultKmsAutoUnseal"
+        Effect   = "Allow"
+        Action   = ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"]
         Resource = aws_kms_key.vault.arn
       },
       {
-        Sid = "VaultEfsAccessPoint"
-        Effect = "Allow"
-        Action = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
+        Sid      = "VaultEfsAccessPoint"
+        Effect   = "Allow"
+        Action   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
         Resource = aws_efs_file_system.vault[0].arn
         Condition = {
           StringEquals = {
@@ -82,21 +82,21 @@ resource "aws_iam_role_policy" "vault_ec2" {
         }
       },
       {
-        Sid = "ResolveApiTaskRoleIdentities"
-        Effect = "Allow"
-        Action = ["iam:GetRole"]
+        Sid      = "ResolveApiTaskRoleIdentities"
+        Effect   = "Allow"
+        Action   = ["iam:GetRole"]
         Resource = [for role in values(aws_iam_role.ecs_task_by_service) : role.arn]
       },
       {
-        Sid = "ValidateAwsIamCaller"
-        Effect = "Allow"
-        Action = "sts:GetCallerIdentity"
+        Sid      = "ValidateAwsIamCaller"
+        Effect   = "Allow"
+        Action   = "sts:GetCallerIdentity"
         Resource = "*"
       },
       {
-        Sid = "VaultContainerLogs"
-        Effect = "Allow"
-        Action = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+        Sid      = "VaultContainerLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
         Resource = "${aws_cloudwatch_log_group.vault[0].arn}:*"
       }
     ]
@@ -104,16 +104,16 @@ resource "aws_iam_role_policy" "vault_ec2" {
 }
 
 resource "aws_iam_role_policy_attachment" "vault_ec2_ssm" {
-  count = local.vault_ec2_enabled ? 1 : 0
-  role = aws_iam_role.vault_ec2[0].name
+  count      = local.vault_ec2_enabled ? 1 : 0
+  role       = aws_iam_role.vault_ec2[0].name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_instance_profile" "vault_ec2" {
   count = local.vault_ec2_enabled ? 1 : 0
-  name = "${local.name}-vault-ec2-profile"
-  role = aws_iam_role.vault_ec2[0].name
-  tags = merge(local.tags, { Service = "vault" })
+  name  = "${local.name}-vault-ec2-profile"
+  role  = aws_iam_role.vault_ec2[0].name
+  tags  = merge(local.tags, { Service = "vault" })
 }
 
 # Enhanced monitoring for the RDS instance.

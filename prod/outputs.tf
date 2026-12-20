@@ -56,13 +56,13 @@ output "vault_service_access" {
     services = {
       for service in keys(var.services) :
       service => {
-        secret_path             = local.vault_service_paths[service]
-        policy                  = "prod-${service}-read"
-        approle                 = "prod-${service}"
-        aws_auth_role           = service
-        task_role_arn           = aws_iam_role.ecs_task_by_service[service].arn
-        credentials_secret_arn  = try(aws_secretsmanager_secret.vault_service_credentials[service].arn, null)
-        ecs_service             = aws_ecs_service.services[service].name
+        secret_path            = local.vault_service_paths[service]
+        policy                 = "prod-${service}-read"
+        approle                = "prod-${service}"
+        aws_auth_role          = service
+        task_role_arn          = aws_iam_role.ecs_task_by_service[service].arn
+        credentials_secret_arn = try(aws_secretsmanager_secret.vault_service_credentials[service].arn, null)
+        ecs_service            = aws_ecs_service.services[service].name
       }
     }
   } : null
@@ -73,7 +73,7 @@ output "vault_service_access" {
 output "vault_url" {
   value = var.enable_vault ? "https://${var.vault_subdomain}.${var.domain_name}" : null
 }
- 
+
 output "vault_compute" {
   description = "Selected Vault runtime."
   value       = var.enable_vault ? var.vault_compute : null

@@ -35,7 +35,7 @@ locals {
 
   # NAT gateways: one per public subnet (HA, prod default) or a single shared one.
   nat_count = var.single_nat_gateway ? 1 : length(var.public_subnet_cidrs)
- 
+
   # During preparation, Fargate remains the active Vault Raft writer; the
   # EC2 host mounts EFS but does not start Vault until the maintenance cutover.
   vault_fargate_enabled = var.enable_vault && var.vault_compute == "fargate"

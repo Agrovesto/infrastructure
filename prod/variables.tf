@@ -449,7 +449,7 @@ variable "enable_vault" {
   type        = bool
   default     = true
 }
- 
+
 variable "vault_compute" {
   description = "Vault runtime. Fargate remains the default until the EC2 Raft cutover is complete."
   type        = string
