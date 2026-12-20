@@ -115,21 +115,22 @@ variables {
 # Adopted Nomaos and AGX databases
 # -----------------------------------------------------------------------------
 
-run "adopted_databases_are_bootstrapped_idempotently" {
+run "adopted_databases_are_managed_outside_host_bootstrap" {
   command = plan
 
   assert {
     condition = (
-      contains(var.mssql_databases, "nomaosdb") &&
-      contains(var.mssql_databases, "agxdb") &&
-      strcontains(local.init_sql, "IF DB_ID(N'nomaosdb') IS NULL CREATE DATABASE [nomaosdb];") &&
-      strcontains(local.init_sql, "IF DB_ID(N'agxdb') IS NULL CREATE DATABASE [agxdb];") &&
-      !strcontains(local.init_sql, "DROP DATABASE")
+      !contains(local.mssql_all_databases, "nomaosdb") &&
+      !contains(local.mssql_all_databases, "agxdb") &&
+      !strcontains(local.init_sql, "CREATE DATABASE [nomaosdb]") &&
+      !strcontains(local.init_sql, "CREATE DATABASE [agxdb]") &&
+      strcontains(local.mssql_backup_script, "FROM sys.databases") &&
+      strcontains(local.mssql_backup_script, "database_id > 4") &&
+      strcontains(local.mssql_backup_script, "state_desc = N'ONLINE'")
     )
-    error_message = "Existing Nomaos and AGX databases are declared in the bootstrap set, but are created only when missing and are never dropped by this script."
+    error_message = "Nomaos and AGX are owned by the dedicated SQL Terraform state, excluded from host bootstrap creation, and included in dynamic online-database backups."
   }
 }
-
 # -----------------------------------------------------------------------------
 # The SonarQube database: collation, snapshot isolation, and a scoped login
 # -----------------------------------------------------------------------------
