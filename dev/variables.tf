@@ -71,9 +71,9 @@ variable "allowed_ssh_cidrs" {
 # -----------------------------------------------------------------------------
 
 variable "backup_force_destroy" {
-  description = "Allow terraform destroy to empty the backup bucket (dev only)"
+  description = "Allow deleting a non-empty backup bucket. Keep false; aws_s3_bucket.backup also has prevent_destroy."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "backup_retention_days" {
