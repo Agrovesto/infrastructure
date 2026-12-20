@@ -156,7 +156,7 @@ run "secondary_ingress_rules_are_pinned" {
   command = plan
 
   assert {
-    condition     = aws_security_group_rule.internal_tempo_query.from_port == 3200 && aws_security_group_rule.internal_tempo_query.to_port == 3200
+    condition     = aws_security_group_rule.internal_tempo_query.from_port == 13200 && aws_security_group_rule.internal_tempo_query.to_port == 13200
     error_message = "Tempo query port drifted."
   }
 

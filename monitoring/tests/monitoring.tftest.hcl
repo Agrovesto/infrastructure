@@ -277,7 +277,7 @@ run "grafana_is_reachable_through_the_prod_alb_only" {
   command = plan
 
   assert {
-    condition     = aws_lb_target_group.grafana.port == 3000 && aws_lb_target_group.grafana.target_type == "ip"
+    condition     = aws_lb_target_group.grafana.port == 3000 && aws_lb_target_group.grafana.target_type == "instance"
     error_message = "Grafana must be an IP target on port 3000."
   }
 

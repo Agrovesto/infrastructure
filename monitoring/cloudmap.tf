@@ -12,8 +12,8 @@ resource "aws_service_discovery_private_dns_namespace" "monitoring" {
 locals {
   discovery_services = {
     prometheus = 9090
-    loki       = 3100
-    tempo      = 3200
+    loki       = 13100
+    tempo      = 13200
     grafana    = 3000
     edge       = 9091
   }
