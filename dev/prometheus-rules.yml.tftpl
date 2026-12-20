@@ -68,7 +68,7 @@ groups:
       # its mem_limit while the box still has memory free, and that container is
       # the one the kernel is about to kill.
       - alert: ContainerNearMemoryLimit
-        expr: container_memory_working_set_bytes{name=~"agrovesto-.+"} / on(id, name) group_left container_spec_memory_limit_bytes{name=~"agrovesto-.+"} * 100 > ${container_memory_percent}
+        expr: (container_memory_working_set_bytes{name=~"agrovesto-.+"} / on(id, name) group_left container_spec_memory_limit_bytes{name=~"agrovesto-.+"} * 100 > ${container_memory_percent}) and on(id, name) (container_spec_memory_limit_bytes{name=~"agrovesto-.+"} > 0)
         for: 10m
         labels:
           severity: warning

@@ -1,0 +1,194 @@
+name: "Terraform DEV SQL databases"
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply the reviewed SQL database import/configuration plan"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: terraform-dev-sql-databases
+  cancel-in-progress: false
+
+jobs:
+  databases:
+    name: "Import and manage DEV SQL databases"
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      AWS_REGION: eu-west-1
+      TF_VAR_mssql_sa_password: ${{ secrets.TF_VAR_MSSQL_SA_PASSWORD_DEV }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+
+      - name: Configure DEV AWS role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_DEV }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Find the running DEV SQL host
+        id: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          instance_id="$(aws ec2 describe-instances \
+            --region "$AWS_REGION" \
+            --filters \
+              "Name=tag:Name,Values=agrovesto-dev-os-apps" \
+              "Name=tag:Project,Values=agrovesto" \
+              "Name=tag:Environment,Values=dev" \
+              "Name=instance-state-name,Values=running" \
+            --query 'Reservations[].Instances[].InstanceId' \
+            --output text)"
+          if [[ -z "$instance_id" || "$instance_id" == "None" || "$instance_id" == *$'\t'* ]]; then
+            echo "::error::The DEV EC2 host must already be running. Start it first; this workflow will not change the cost schedule."
+            exit 1
+          fi
+
+          ping_status="$(aws ssm describe-instance-information \
+            --region "$AWS_REGION" \
+            --filters "Key=InstanceIds,Values=$instance_id" \
+            --query 'InstanceInformationList[0].PingStatus' \
+            --output text)"
+          if [[ "$ping_status" != "Online" ]]; then
+            echo "::error::DEV EC2 instance $instance_id is not Online in Systems Manager (status: $ping_status)."
+            exit 1
+          fi
+
+          echo "instance_id=$instance_id" >> "$GITHUB_OUTPUT"
+
+      - name: Install AWS Session Manager plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb \
+            --output "$RUNNER_TEMP/session-manager-plugin.deb"
+          sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+          command -v session-manager-plugin >/dev/null
+
+      - name: Open private SQL Server port-forwarding session
+        id: tunnel
+        env:
+          INSTANCE_ID: ${{ steps.target.outputs.instance_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log_file="$RUNNER_TEMP/sql-port-forward.log"
+
+          aws ssm start-session \
+            --region "$AWS_REGION" \
+            --target "$INSTANCE_ID" \
+            --document-name AWS-StartPortForwardingSession \
+            --parameters '{"portNumber":["1433"],"localPortNumber":["14331"]}' \
+            >"$log_file" 2>&1 &
+          tunnel_pid=$!
+
+          session_id=""
+          for attempt in $(seq 1 30); do
+            session_id="$(sed -n 's/.*Starting session with SessionId: //p' "$log_file" | head -n 1 | tr -d '\r')"
+            if [[ -n "$session_id" ]]; then
+              break
+            fi
+            if ! kill -0 "$tunnel_pid" 2>/dev/null; then
+              cat "$log_file"
+              echo "::error::SSM port-forwarding session exited before it was established."
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [[ -z "$session_id" ]]; then
+            cat "$log_file"
+            kill "$tunnel_pid" 2>/dev/null || true
+            echo "::error::Could not obtain the SSM session ID."
+            exit 1
+          fi
+
+          # Export immediately so the always() cleanup step can terminate an
+          # established remote session even if local port readiness later fails.
+          echo "SSM_SQL_SESSION_ID=$session_id" >> "$GITHUB_ENV"
+          echo "SSM_SQL_TUNNEL_PID=$tunnel_pid" >> "$GITHUB_ENV"
+
+          ready=false
+          for attempt in $(seq 1 30); do
+            if python3 - <<'PY'
+          import socket
+          try:
+              with socket.create_connection(("127.0.0.1", 14331), timeout=1):
+                  pass
+          except OSError:
+              raise SystemExit(1)
+          PY
+            then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$tunnel_pid" 2>/dev/null; then
+              cat "$log_file"
+              echo "::error::SSM port-forwarding process exited."
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [[ "$ready" != true ]]; then
+            cat "$log_file"
+            echo "::error::The local SQL tunnel did not become ready."
+            exit 1
+          fi
+
+          echo "session_id=$session_id" >> "$GITHUB_OUTPUT"
+          echo "tunnel_pid=$tunnel_pid" >> "$GITHUB_OUTPUT"
+
+      - name: Initialize database Terraform state
+        working-directory: dev/databases
+        run: terraform init -no-color
+
+      - name: Validate database configuration
+        working-directory: dev/databases
+        run: |
+          terraform fmt -check -recursive -diff
+          terraform validate -no-color
+
+      - name: Plan database imports and changes
+        id: plan
+        working-directory: dev/databases
+        run: terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan
+
+      - name: Apply database imports and changes
+        if: ${{ inputs.apply }}
+        working-directory: dev/databases
+        run: terraform apply -input=false -no-color -lock-timeout=5m tfplan
+
+      - name: Show plan when apply was not requested
+        if: ${{ !inputs.apply }}
+        working-directory: dev/databases
+        run: terraform show -no-color tfplan
+
+      - name: Close SQL port-forwarding session
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          if [[ -n "${SSM_SQL_SESSION_ID:-}" ]]; then
+            aws ssm terminate-session \
+              --region "$AWS_REGION" \
+              --session-id "$SSM_SQL_SESSION_ID" >/dev/null 2>&1
+          fi
+          if [[ -n "${SSM_SQL_TUNNEL_PID:-}" ]]; then
+            kill "$SSM_SQL_TUNNEL_PID" >/dev/null 2>&1
+          fi

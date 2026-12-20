@@ -210,6 +210,13 @@ jobs:
           set -o pipefail
           terraform test -no-color -json | tee test-results.json
 
+      - name: Validate DEV SQL database state root
+        if: inputs.stack == 'dev'
+        run: |
+          terraform -chdir=databases init -backend=false -no-color
+          terraform -chdir=databases fmt -check -recursive -diff
+          terraform -chdir=databases validate -no-color
+
       - name: Coverage gate (${{ inputs.coverage_fail_under }}%)
         run: |
           python3 scripts/tf_coverage.py "${{ inputs.stack }}" \

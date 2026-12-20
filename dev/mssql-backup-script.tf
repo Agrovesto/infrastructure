@@ -37,6 +37,11 @@ resource "aws_ssm_association" "mssql_backup_script_refresh" {
       "chmod 0750 $tmp",
       "bash -n $tmp",
       "mv -f $tmp /opt/agrovesto/scripts/backup-mssql.sh",
+      # Instance starts 08:00 and stops 20:00 Africa/Lagos (07:00-19:00 UTC).
+      # Back up at 18:00 Lagos / 17:00 UTC on weekdays, with two hours to finish.
+      "printf '%s\\n' '0 17 * * 1-5 root /opt/agrovesto/scripts/backup-mssql.sh >> /var/log/mssql-backup.log 2>&1' >/etc/cron.d/mssql-backup",
+      "chown root:root /etc/cron.d/mssql-backup",
+      "chmod 0644 /etc/cron.d/mssql-backup",
       "AGROVESTO_MSSQL_BACKUP_INSTALL",
     ])
   }

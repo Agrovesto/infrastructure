@@ -299,3 +299,11 @@ public_subnet_map_public_ip       = true
 # Each address gets an AWS confirmation email; alerts start once it is clicked.
 alert_emails   = ["tech@agrovesto.com"]
 app_sns_topics = ["notifications"]
+
+# -----------------------------------------------------------------------------
+# Slack alert delivery
+# Authorize the Slack workspace in the Amazon Q Developer in chat applications
+# console in the PROD account first. Then set the workspace/team ID and the
+# #prod-alerts channel ID. Leave both empty to keep existing SNS/email delivery.
+slack_workspace_id      = ""
+slack_alerts_channel_id = ""

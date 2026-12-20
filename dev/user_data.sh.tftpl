@@ -356,7 +356,7 @@ test -s /opt/agrovesto/scripts/backup-mssql.sh || {
   exit 1
 }
 chmod 0750 /opt/agrovesto/scripts/backup-mssql.sh
-echo "0 2 * * * root /opt/agrovesto/scripts/backup-mssql.sh >> /var/log/mssql-backup.log 2>&1" >/etc/cron.d/mssql-backup
+echo "0 17 * * 1-5 root /opt/agrovesto/scripts/backup-mssql.sh >> /var/log/mssql-backup.log 2>&1" >/etc/cron.d/mssql-backup
 
 cd /opt/agrovesto/compose
 # Authenticate to this account's ECR so compose can pull the agrovesto-dev-* API images

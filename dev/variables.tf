@@ -71,9 +71,9 @@ variable "allowed_ssh_cidrs" {
 # -----------------------------------------------------------------------------
 
 variable "backup_force_destroy" {
-  description = "Allow terraform destroy to empty the backup bucket (dev only)"
+  description = "Allow deleting a non-empty backup bucket. Keep false; aws_s3_bucket.backup also has prevent_destroy."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "backup_retention_days" {
@@ -801,7 +801,7 @@ variable "logging" {
       alloy         = 192
       grafana       = 192
       prometheus    = 384
-      cadvisor      = 128
+      cadvisor      = 192
       node-exporter = 48
       alertmanager  = 64
       # python-tds plus the interpreter; the queries return few rows.
@@ -1015,5 +1015,29 @@ variable "rabbitmq" {
   validation {
     condition     = var.rabbitmq.memory_limit_mb >= 512
     error_message = "RabbitMQ requires at least 512 MiB of container memory."
+  }
+}
+
+# -----------------------------------------------------------------------------
+# Slack alert delivery through Amazon Q Developer in chat applications
+# -----------------------------------------------------------------------------
+
+variable "slack_workspace_id" {
+  description = "Slack workspace/team ID authorized with Amazon Q Developer in chat applications in the DEV AWS account."
+  type        = string
+  default     = ""
+}
+
+variable "slack_alerts_channel_id" {
+  description = "Slack channel ID for DEV operational alerts. Configure the workspace and channel IDs together; empty keeps SNS email-only."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = (
+      (trimspace(var.slack_workspace_id) == "" && trimspace(var.slack_alerts_channel_id) == "") ||
+      (trimspace(var.slack_workspace_id) != "" && trimspace(var.slack_alerts_channel_id) != "")
+    )
+    error_message = "Set both slack_workspace_id and slack_alerts_channel_id, or leave both empty to keep Slack delivery disabled."
   }
 }

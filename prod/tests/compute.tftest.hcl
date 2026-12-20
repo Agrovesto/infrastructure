@@ -1061,3 +1061,48 @@ run "rekognition_minimal" {
     error_message = "Collections and the liveness guest pool are optional."
   }
 }
+
+# -----------------------------------------------------------------------------
+# Slack delivery through Amazon Q Developer in chat applications
+# -----------------------------------------------------------------------------
+
+run "slack_alerts_disabled_until_destination_is_configured" {
+  command = plan
+
+  assert {
+    condition = (
+      length(aws_chatbot_slack_channel_configuration.alerts) == 0 &&
+      length(aws_iam_role.chatbot_alerts) == 0
+    )
+    error_message = "Slack resources must stay absent until both workspace and channel IDs are supplied."
+  }
+}
+
+run "slack_alerts_route_to_existing_sns_topic" {
+  command = plan
+
+  variables {
+    slack_workspace_id      = "T0123456789"
+    slack_alerts_channel_id = "C0123456789"
+  }
+
+  assert {
+    condition = (
+      length(aws_chatbot_slack_channel_configuration.alerts) == 1 &&
+      toset(one(aws_chatbot_slack_channel_configuration.alerts).sns_topic_arns) == toset([aws_sns_topic.alerts.arn]) &&
+      one(aws_chatbot_slack_channel_configuration.alerts).slack_team_id == var.slack_workspace_id &&
+      one(aws_chatbot_slack_channel_configuration.alerts).slack_channel_id == var.slack_alerts_channel_id &&
+      toset(one(aws_chatbot_slack_channel_configuration.alerts).guardrail_policy_arns) == toset(["arn:aws:iam::aws:policy/ReadOnlyAccess"])
+    )
+    error_message = "The PROD Slack channel must subscribe to the existing SNS alerts topic and use a read-only channel guardrail."
+  }
+
+  assert {
+    condition = (
+      one(aws_iam_role_policy_attachment.chatbot_alerts).policy_arn ==
+      "arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess" &&
+      strcontains(aws_iam_role.chatbot_alerts[0].assume_role_policy, "chatbot.amazonaws.com")
+    )
+    error_message = "The PROD Amazon Q role must be trusted by Chatbot and limited to CloudWatch read-only permissions."
+  }
+}

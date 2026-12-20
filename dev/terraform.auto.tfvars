@@ -64,7 +64,7 @@ amplify_apps = {
   }
 }
 # --- Backend APIs on the EC2 docker host ---
-# TODO: replace the placeholder images with the real API images (ECR etc.)
+# All seven DEV API images are published to the matching private ECR repositories.
 #
 # REDIS_HOST/REDIS_PORT are the compose-network coordinates of the redis service
 # below: every API container resolves `redis` over the same docker network, so
@@ -75,7 +75,7 @@ amplify_apps = {
 # resolve each hostname to this host before ACME validation can succeed.
 apis = {
   nomaos = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-nomaos:latest"
     host_port     = 5000
     subdomain     = "dev-noma-api"
     tls_via_caddy = true
@@ -87,7 +87,7 @@ apis = {
     }
   }
   wallet = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-wallet:latest"
     host_port     = 5001
     subdomain     = "dev-wallet-api"
     tls_via_caddy = true
@@ -98,7 +98,7 @@ apis = {
     }
   }
   onboarding = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-onboarding:latest"
     host_port     = 5002
     subdomain     = "dev-onboarding-api"
     tls_via_caddy = true
@@ -109,7 +109,7 @@ apis = {
     }
   }
   input = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-input:latest"
     host_port     = 5003
     subdomain     = "dev-input-api"
     tls_via_caddy = true
@@ -120,7 +120,7 @@ apis = {
     }
   }
   moneval = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-moneval:latest"
     host_port     = 5004
     subdomain     = "dev-moneval-api"
     tls_via_caddy = true
@@ -133,7 +133,7 @@ apis = {
   # "service" not "serviceprovider" in the hostname: the shorter name is what
   # the API is called by its deployment vhost and its prod DNS record.
   serviceprovider = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-serviceprovider:latest"
     host_port     = 5005
     subdomain     = "dev-service-api"
     tls_via_caddy = true
@@ -144,7 +144,7 @@ apis = {
     }
   }
   agx = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-agx:latest"
     host_port     = 5006
     subdomain     = "dev-agx-api"
     tls_via_caddy = true
@@ -158,10 +158,10 @@ apis = {
 
 # `sonar` is deliberately NOT in this list: it is added automatically by
 # local.mssql_all_databases when SonarQube uses MSSQL, so it gets the required
-# collation. The nightly backup discovers every online user database at runtime;
-# adopted Nomaos and AGX databases are covered without being declared here.
-# Removing a name stops managing its creation; it does not DROP a live database.
-# This list is only the optional database-bootstrap set.
+# collation. Existing Nomaos (nomaosdb) and AGX (agxdb) databases are managed
+# separately in dev/databases with their own Terraform state and import blocks.
+# Keep them out of init-dbs.sql so the host bootstrap cannot silently recreate
+# either application database. The nightly backup discovers all online user DBs.
 mssql_databases = ["wallet", "onboarding", "input", "moneval", "serviceprovider"]
 
 # --- Redis (shared cache for the APIs) -----------------------------------------
@@ -311,3 +311,11 @@ rabbitmq = {
   subdomain     = "dev-rabbitmq"
   allowed_cidrs = []
 }
+
+# -----------------------------------------------------------------------------
+# Slack alert delivery
+# Authorize the Slack workspace in the Amazon Q Developer in chat applications
+# console in the DEV account first. Then set the workspace/team ID and the
+# #dev-alerts channel ID. Leave both empty to keep existing email-only delivery.
+slack_workspace_id      = ""
+slack_alerts_channel_id = ""

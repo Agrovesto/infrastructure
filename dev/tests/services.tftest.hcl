@@ -112,6 +112,26 @@ variables {
   }
 }
 # -----------------------------------------------------------------------------
+# Adopted Nomaos and AGX databases
+# -----------------------------------------------------------------------------
+
+run "adopted_databases_are_managed_outside_host_bootstrap" {
+  command = plan
+
+  assert {
+    condition = (
+      !contains(local.mssql_all_databases, "nomaosdb") &&
+      !contains(local.mssql_all_databases, "agxdb") &&
+      !strcontains(local.init_sql, "CREATE DATABASE [nomaosdb]") &&
+      !strcontains(local.init_sql, "CREATE DATABASE [agxdb]") &&
+      strcontains(local.mssql_backup_script, "FROM sys.databases") &&
+      strcontains(local.mssql_backup_script, "database_id > 4") &&
+      strcontains(local.mssql_backup_script, "state_desc = N'ONLINE'")
+    )
+    error_message = "Nomaos and AGX are owned by the dedicated SQL Terraform state, excluded from host bootstrap creation, and included in dynamic online-database backups."
+  }
+}
+# -----------------------------------------------------------------------------
 # The SonarQube database: collation, snapshot isolation, and a scoped login
 # -----------------------------------------------------------------------------
 
@@ -169,9 +189,26 @@ run "sonar_database_in_mssql_bootstrap_and_backup_script" {
       strcontains(local.mssql_backup_script, "database_id > 4") &&
       strcontains(local.mssql_backup_script, "state_desc = N'ONLINE'") &&
       strcontains(local.mssql_backup_script, "BACKUP DATABASE") &&
+      strcontains(local.mssql_backup_script, "id -u mssql") &&
+      strcontains(local.mssql_backup_script, "chmod 0770") &&
+      strcontains(local.mssql_backup_script, "docker exec --env-file") &&
+      !strcontains(local.mssql_backup_script, "docker exec -e") &&
       strcontains(local.mssql_backup_script, "aws s3 sync")
     )
-    error_message = "The nightly backup discovers every online non-system database at runtime and uploads the resulting backups to S3."
+    error_message = "The nightly backup discovers every online non-system database, uses the SQL Server container's UID/GID for writable backup storage, avoids exposing the SA password in Docker arguments, and uploads dated backup runs to S3."
+  }
+}
+
+run "mssql_backup_schedule_runs_while_dev_host_is_on" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(file("user_data.sh.tftpl"), "0 17 * * 1-5 root /opt/agrovesto/scripts/backup-mssql.sh") &&
+      strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "0 17 * * 1-5 root /opt/agrovesto/scripts/backup-mssql.sh") &&
+      strcontains(file("variables.tf"), "cron(0 20 ? * MON-FRI *)")
+    )
+    error_message = "The SQL backup must run at 17:00 UTC (18:00 Lagos) on weekdays, before the DEV EC2 host stops at 20:00 Lagos."
   }
 }
 
