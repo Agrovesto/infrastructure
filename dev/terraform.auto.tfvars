@@ -64,7 +64,7 @@ amplify_apps = {
   }
 }
 # --- Backend APIs on the EC2 docker host ---
-# TODO: replace the placeholder images with the real API images (ECR etc.)
+# All seven DEV API images are published to the matching private ECR repositories.
 #
 # REDIS_HOST/REDIS_PORT are the compose-network coordinates of the redis service
 # below: every API container resolves `redis` over the same docker network, so
@@ -75,7 +75,7 @@ amplify_apps = {
 # resolve each hostname to this host before ACME validation can succeed.
 apis = {
   nomaos = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-nomaos:latest"
     host_port     = 5000
     subdomain     = "dev-noma-api"
     tls_via_caddy = true
@@ -87,7 +87,7 @@ apis = {
     }
   }
   wallet = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-wallet:latest"
     host_port     = 5001
     subdomain     = "dev-wallet-api"
     tls_via_caddy = true
@@ -98,7 +98,7 @@ apis = {
     }
   }
   onboarding = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-onboarding:latest"
     host_port     = 5002
     subdomain     = "dev-onboarding-api"
     tls_via_caddy = true
@@ -109,7 +109,7 @@ apis = {
     }
   }
   input = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-input:latest"
     host_port     = 5003
     subdomain     = "dev-input-api"
     tls_via_caddy = true
@@ -120,7 +120,7 @@ apis = {
     }
   }
   moneval = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-moneval:latest"
     host_port     = 5004
     subdomain     = "dev-moneval-api"
     tls_via_caddy = true
@@ -133,7 +133,7 @@ apis = {
   # "service" not "serviceprovider" in the hostname: the shorter name is what
   # the API is called by its deployment vhost and its prod DNS record.
   serviceprovider = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-serviceprovider:latest"
     host_port     = 5005
     subdomain     = "dev-service-api"
     tls_via_caddy = true
@@ -144,7 +144,7 @@ apis = {
     }
   }
   agx = {
-    image         = "public.ecr.aws/nginx/nginx:alpine"
+    image         = "353833416626.dkr.ecr.eu-west-1.amazonaws.com/agrovesto-dev-agx:latest"
     host_port     = 5006
     subdomain     = "dev-agx-api"
     tls_via_caddy = true
