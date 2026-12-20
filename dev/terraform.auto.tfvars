@@ -311,3 +311,11 @@ rabbitmq = {
   subdomain     = "dev-rabbitmq"
   allowed_cidrs = []
 }
+
+# -----------------------------------------------------------------------------
+# Slack alert delivery
+# Authorize the Slack workspace in the Amazon Q Developer in chat applications
+# console in the DEV account first. Then set the workspace/team ID and the
+# #dev-alerts channel ID. Leave both empty to keep existing email-only delivery.
+slack_workspace_id      = ""
+slack_alerts_channel_id = ""
