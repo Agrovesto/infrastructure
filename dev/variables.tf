@@ -1017,3 +1017,27 @@ variable "rabbitmq" {
     error_message = "RabbitMQ requires at least 512 MiB of container memory."
   }
 }
+
+# -----------------------------------------------------------------------------
+# Slack alert delivery through Amazon Q Developer in chat applications
+# -----------------------------------------------------------------------------
+
+variable "slack_workspace_id" {
+  description = "Slack workspace/team ID authorized with Amazon Q Developer in chat applications in the DEV AWS account."
+  type        = string
+  default     = ""
+}
+
+variable "slack_alerts_channel_id" {
+  description = "Slack channel ID for DEV operational alerts. Configure the workspace and channel IDs together; empty keeps SNS email-only."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = (
+      (trimspace(var.slack_workspace_id) == "" && trimspace(var.slack_alerts_channel_id) == "") ||
+      (trimspace(var.slack_workspace_id) != "" && trimspace(var.slack_alerts_channel_id) != "")
+    )
+    error_message = "Set both slack_workspace_id and slack_alerts_channel_id, or leave both empty to keep Slack delivery disabled."
+  }
+}
