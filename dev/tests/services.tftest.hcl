@@ -169,9 +169,13 @@ run "sonar_database_in_mssql_bootstrap_and_backup_script" {
       strcontains(local.mssql_backup_script, "database_id > 4") &&
       strcontains(local.mssql_backup_script, "state_desc = N'ONLINE'") &&
       strcontains(local.mssql_backup_script, "BACKUP DATABASE") &&
+      strcontains(local.mssql_backup_script, "id -u mssql") &&
+      strcontains(local.mssql_backup_script, "chmod 0770") &&
+      strcontains(local.mssql_backup_script, "docker exec --env-file") &&
+      !strcontains(local.mssql_backup_script, "docker exec -e \\"SQLCMDPASSWORD=") &&
       strcontains(local.mssql_backup_script, "aws s3 sync")
     )
-    error_message = "The nightly backup discovers every online non-system database at runtime and uploads the resulting backups to S3."
+    error_message = "The nightly backup discovers every online non-system database, uses the SQL Server container's UID/GID for writable backup storage, avoids exposing the SA password in Docker arguments, and uploads dated backup runs to S3."
   }
 }
 
