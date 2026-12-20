@@ -18,10 +18,13 @@ github_sub_patterns = [
   "repo:Agrovesto@101108012/infrastructure@1360104538:environment:dev",
 ]
 
-# The Terraform plan error also requires this statement in the existing combined
-# plan/deploy role policy (not a new standalone policy): merge
-# docs/iam/dev-terraform-plan-and-deploy-ssm-tags-statement.json into the policy
-# attached to nomaos-dev-github-terraform. It scopes tag reads to /agrovesto-dev/*.
+# The TerraformPlanAndDeploy inline policy on nomaos-dev-github-terraform is
+# managed outside this bootstrap. Merge both least-privilege statements into it:
+# - docs/iam/dev-terraform-plan-and-deploy-ssm-tags-statement.json grants
+#   ListTagsForResource on dev SSM parameters and associations.
+# - docs/iam/dev-terraform-plan-and-deploy-ssm-association-tag-write-statement.json
+#   grants AddTagsToResource/RemoveTagsFromResource only on SSM association ARNs.
+# AddTagsToResource is required when Terraform creates aws_ssm_association.
 
 # The role was not created by this module, so its policy may not be named
 # "<role>-policy". List what is attached first:
