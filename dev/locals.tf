@@ -139,6 +139,14 @@ locals {
     local.sonarqube_on_mssql ? [var.sonarqube.database_name] : [],
   ))
 
+  # Runtime backup inventory is discovered from SQL Server, not this create-list:
+  # adopted databases must be backed up even if Terraform does not create them.
+  mssql_backup_script = templatefile("${path.module}/mssql-backup.sh.tftpl", {
+    sonarqube_on_postgres       = local.sonarqube_on_postgres
+    sonarqube_database_username = var.sonarqube.database_username
+    sonarqube_database_name     = var.sonarqube.database_name
+  })
+
   # 1433 is the container port, not var.mssql_host_port: that one is the host
   # publish (127.0.0.1:<host_port> -> 1433). SonarQube talks to SQL Server over
   # the compose network, where SQL Server always listens on 1433.
