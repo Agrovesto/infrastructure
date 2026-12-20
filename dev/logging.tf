@@ -54,3 +54,36 @@ resource "aws_volume_attachment" "logging" {
   stop_instance_before_detaching = true
 
 }
+
+# Reload alert rules/config after the general host-config sync has downloaded
+# the rendered files. A bind-mounted file changing on disk does not guarantee
+# the running processes reload it, and this narrow association must not recreate
+# the Compose project or restart Vault.
+resource "aws_ssm_association" "logging_alert_config_refresh" {
+  count = var.logging.enabled ? 1 : 0
+
+  name                             = "AWS-RunShellScript"
+  association_name                 = "${local.name}-logging-alert-config-refresh"
+  wait_for_success_timeout_seconds = 300
+
+  targets {
+    key    = "InstanceIds"
+    values = [aws_instance.app.id]
+  }
+
+  parameters = {
+    commands = join("\n", [
+      "# Prometheus rules SHA-256: ${sha256(local.prometheus_rules)}",
+      "# Alertmanager config SHA-256: ${sha256(local.alertmanager_config)}",
+      "bash <<'AGROVESTO_ALERT_CONFIG_RELOAD'",
+      "set -euo pipefail",
+      "test -s /opt/agrovesto/logging/prometheus/rules/host.yml",
+      "test -s /opt/agrovesto/logging/alertmanager/alertmanager.yml",
+      "docker kill --signal=HUP agrovesto-prometheus",
+      "docker kill --signal=HUP agrovesto-alertmanager",
+      "AGROVESTO_ALERT_CONFIG_RELOAD",
+    ])
+  }
+
+  depends_on = [aws_ssm_association.host_config_refresh]
+}
