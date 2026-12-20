@@ -167,6 +167,21 @@ run "logging_stack_resources" {
 # compose: the observability containers, loopback-only, inside everyone's limits
 # -----------------------------------------------------------------------------
 
+run "alert_config_reload_isolated_from_compose_and_vault" {
+  command = plan
+
+  assert {
+    condition = (
+      length(aws_ssm_association.logging_alert_config_refresh) == 1 &&
+      strcontains(aws_ssm_association.logging_alert_config_refresh[0].parameters.commands, "docker kill --signal=HUP agrovesto-prometheus") &&
+      strcontains(aws_ssm_association.logging_alert_config_refresh[0].parameters.commands, "docker kill --signal=HUP agrovesto-alertmanager") &&
+      !strcontains(aws_ssm_association.logging_alert_config_refresh[0].parameters.commands, "docker compose") &&
+      !strcontains(aws_ssm_association.logging_alert_config_refresh[0].parameters.commands, "prepare-vault")
+    )
+    error_message = "Prometheus and Alertmanager must reload updated alert configuration through a targeted SSM association without running Compose or touching Vault."
+  }
+}
+
 run "container_memory_alerts_ignore_unlimited_containers" {
   command = plan
 
