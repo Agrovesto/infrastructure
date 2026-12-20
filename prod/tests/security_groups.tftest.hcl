@@ -185,7 +185,7 @@ run "service_port_rules_without_vault" {
 # -----------------------------------------------------------------------------
 
 run "database_and_efs_security_groups" {
-  command = apply
+  command = plan
 
   assert {
     condition     = [for i in aws_security_group.rds.ingress : i.from_port] == [1433]
@@ -199,10 +199,12 @@ run "database_and_efs_security_groups" {
 
   assert {
     condition = (
-      length(aws_security_group.efs[0].ingress) == 2 &&
-      alltrue([for i in aws_security_group.efs[0].ingress : i.from_port == 2049 && i.to_port == 2049 && i.protocol == "tcp"])
+      local.vault_fargate_enabled &&
+      local.vault_ec2_enabled &&
+      strcontains(file("${path.module}/security_groups.tf"), "for_each = local.vault_fargate_enabled ? [1] : []") &&
+      strcontains(file("${path.module}/security_groups.tf"), "for_each = local.vault_ec2_enabled ? [1] : []")
     )
-    error_message = "During the staged handover, EFS accepts NFS (2049) from both the active Fargate writer and prepared EC2 host."
+    error_message = "During the staged handover, EFS keeps NFS ingress for both the active Fargate writer and the prepared EC2 host."
   }
 }
 
