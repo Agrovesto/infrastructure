@@ -69,7 +69,9 @@ resource "aws_sns_topic_policy" "alerts" {
 }
 
 resource "aws_sns_topic_subscription" "alerts_email" {
-  for_each = toset(var.alert_emails)
+  # Keep email as a transition fallback until both Slack destination IDs are
+  # configured. Once Slack is active, remove all alert-topic email subscriptions.
+  for_each = local.slack_alerts_enabled ? toset([]) : toset(var.alert_emails)
 
   topic_arn = aws_sns_topic.alerts.arn
   protocol  = "email"
