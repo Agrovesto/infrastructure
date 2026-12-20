@@ -25,18 +25,41 @@ set +a
 : "$${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is missing from the Compose environment}"
 : "$${BACKUP_BUCKET:?BACKUP_BUCKET is missing from the Compose environment}"
 : "$${AWS_REGION:?AWS_REGION is missing from the Compose environment}"
+[[ "$MSSQL_SA_PASSWORD" != *$'\n'* ]] || fail "MSSQL_SA_PASSWORD must not contain a newline"
 command -v docker >/dev/null 2>&1 || fail "Docker is not installed"
 command -v aws >/dev/null 2>&1 || fail "AWS CLI is not installed"
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is not installed"
 
+# SQL Server 2019+ containers run as a non-root account. Detect the account
+# inside the live container so the bind-mounted backup directory is writable.
+mssql_uid="$(docker exec "$sql_container" id -u mssql)" || fail "could not determine the SQL Server UID"
+mssql_gid="$(docker exec "$sql_container" id -g mssql)" || fail "could not determine the SQL Server GID"
+[[ "$mssql_uid" =~ ^[0-9]+$ && "$mssql_gid" =~ ^[0-9]+$ ]] || fail "SQL Server returned an invalid UID/GID"
+
 stamp="$(date -u +%Y%m%d-%H%M%S)"
-install -d -o root -g root -m 0700 "$host_backup_dir"
+host_run_backup_dir="$host_backup_dir/$stamp"
+container_run_backup_dir="$container_backup_dir/$stamp"
+
+# /data/mssql is bind-mounted to /var/opt/mssql. Grant only the dedicated backup
+# directory to the detected SQL Server account; do not recursively chown database
+# files or change ownership of the existing data/log/secrets directories.
+install -d "$host_backup_dir"
+chown "$mssql_uid:$mssql_gid" "$host_backup_dir"
+chmod 0770 "$host_backup_dir"
+install -d -o "$mssql_uid" -g "$mssql_gid" -m 0770 "$host_run_backup_dir"
+
+# Keep the SA password out of docker's command-line arguments. The env file lives
+# on /run (normally tmpfs), is root-only, and is removed on exit.
+sqlcmd_env_file="$(mktemp /run/agrovesto-mssql-backup.XXXXXX)"
+chmod 0600 "$sqlcmd_env_file"
+printf 'SQLCMDPASSWORD=%s\n' "$MSSQL_SA_PASSWORD" > "$sqlcmd_env_file"
+trap 'rm -f "$sqlcmd_env_file"' EXIT
 
 # -h -1 removes headers, -W removes trailing spaces, and -b propagates SQL
 # errors. Only online user databases are selected; system databases and
-# snapshots are excluded. SQLCMDPASSWORD avoids exposing the password in -P args.
+# snapshots are excluded.
 database_names="$(
-  docker exec -e "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD" "$sql_container" "$sqlcmd" \
+  docker exec --env-file "$sqlcmd_env_file" "$sql_container" "$sqlcmd" \
     -S localhost -U sa -C -b -h -1 -W -w 65535 \
     -Q "SET NOCOUNT ON; SELECT name FROM sys.databases WHERE database_id > 4 AND state_desc = N'ONLINE' AND source_database_id IS NULL ORDER BY name;"
 )" || fail "could not enumerate online user databases"
@@ -57,9 +80,9 @@ while IFS= read -r database_name; do
   backup_file="$${file_component}-$${database_hash}-$${stamp}.bak"
 
   printf 'Backing up SQL Server database: %s\n' "$database_name"
-  docker exec -e "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD" "$sql_container" "$sqlcmd" \
+  docker exec --env-file "$sqlcmd_env_file" "$sql_container" "$sqlcmd" \
     -S localhost -U sa -C -b -l 30 \
-    -Q "BACKUP DATABASE [$database_identifier] TO DISK = N'$container_backup_dir/$backup_file' WITH COMPRESSION, INIT;" \
+    -Q "BACKUP DATABASE [$database_identifier] TO DISK = N'$container_run_backup_dir/$backup_file' WITH COMPRESSION, INIT;" \
     || fail "BACKUP DATABASE failed for $database_name"
 
   backup_count=$((backup_count + 1))
@@ -69,12 +92,23 @@ done <<< "$database_names"
 
 %{ if sonarqube_on_postgres ~}
 # SonarQube on PostgreSQL is not included in sys.databases; preserve its separate
-# custom-format backup when that database engine is selected.
-docker exec agrovesto-sonarqube-db pg_dump -U ${sonarqube_database_username} -Fc ${sonarqube_database_name} >"$host_backup_dir/sonarqube-pg-$stamp.dump"
+# custom-format backup inside this run's folder.
+docker exec agrovesto-sonarqube-db pg_dump -U ${sonarqube_database_username} -Fc ${sonarqube_database_name} >"$host_run_backup_dir/sonarqube-pg-$stamp.dump"
 %{ endif ~}
 
-aws s3 sync "$host_backup_dir" "s3://$BACKUP_BUCKET/mssql/$stamp/" --region "$AWS_REGION" --only-show-errors
-find "$host_backup_dir" -type f -mtime +3 -delete || true
-printf 'MSSQL backup completed: %s online user database(s) uploaded to s3://%s/mssql/%s/\n' "$backup_count" "$BACKUP_BUCKET" "$stamp"
+# Retry uploads left by previous failed runs and keep each run under one stable
+# timestamp prefix. Syncing the parent to a new timestamp prefix would duplicate
+# old backup files on every run.
+for pending_dir in "$host_backup_dir"/*; do
+  [[ -d "$pending_dir" ]] || continue
+  pending_stamp="${pending_dir##*/}"
+  aws s3 sync "$pending_dir/" "s3://$BACKUP_BUCKET/mssql/$pending_stamp/" --region "$AWS_REGION" --only-show-errors
+done
+
+# Only prune local files after every pending upload succeeds. S3 keeps the
+# durable copies; local retention limits disk use on the EC2 host.
+find "$host_backup_dir" -mindepth 1 -maxdepth 1 -type d -mtime +3 -exec rm -rf -- {} +
+find "$host_backup_dir" -mindepth 1 -maxdepth 1 -type f -mtime +3 -delete
+printf 'MSSQL backup completed: %s online user database(s) uploaded to s3://%s/mssql/\n' "$backup_count" "$BACKUP_BUCKET"
 
 unset MSSQL_SA_PASSWORD
