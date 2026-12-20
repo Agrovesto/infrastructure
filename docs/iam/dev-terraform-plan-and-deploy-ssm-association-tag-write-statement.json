@@ -1,0 +1,11 @@
+{
+  "Sid": "ManageDevTerraformSsmAssociationTags",
+  "Effect": "Allow",
+  "Action": [
+    "ssm:AddTagsToResource",
+    "ssm:RemoveTagsFromResource"
+  ],
+  "Resource": [
+    "arn:aws:ssm:eu-west-1:353833416626:association/*"
+  ]
+}
