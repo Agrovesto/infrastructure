@@ -86,13 +86,11 @@ services:
       - "127.0.0.1:${api.host_port}:${api.host_port}"
     # The per-API file is written locally after Vault is initialized. It is not
     # in S3/Compose config; optional keeps the initial host bootstrap working.
+    # Operators run configure-vault-services.sh after Vault is initialized.
     env_file:
       - path: /data/vault/services/${name}.env
-        # Vault is mandatory in dev. Run configure-vault-services.sh after the
-        # Vault instance is initialized and before starting/restarting APIs.
-        required: true
+        required: false
     environment:
-      Vault__Enabled: "true"
       Vault__SecretPath: "${vault_service_secret_paths[name]}"
 %{ if name == "onboarding" ~}
       # Onboarding resolves Vault:Path as a combined <mount>/<logical-path>.

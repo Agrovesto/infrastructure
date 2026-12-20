@@ -1103,7 +1103,7 @@ run "per_service_vault_policies_and_env_files" {
       strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"auth/token/renew-self\"") &&
       strcontains(local.docker_compose, "path: /data/vault/services/${service}.env")
     ])
-    error_message = "Each API must receive a unique read-only KV v2 policy and a required host env file."
+    error_message = "Each API must receive a unique read-only KV v2 policy and an optional host env file during bootstrap."
   }
 
   assert {
@@ -1121,12 +1121,12 @@ run "per_service_vault_policies_and_env_files" {
 
   assert {
     condition = (
-      strcontains(local.docker_compose, "required: true") &&
+      strcontains(local.docker_compose, "required: false") &&
       strcontains(local.host_config_files["scripts/connect-vault-network.sh"].content, "docker network connect --alias vault") &&
       strcontains(file("${path.module}/user_data.sh.tftpl"), "connect-vault-network.sh") &&
       strcontains(file("${path.module}/prepare-vault.sh.tftpl"), "connect-vault-network.sh") &&
       strcontains(file("${path.module}/ec2.tf"), "bash /opt/agrovesto/scripts/connect-vault-network.sh")
     )
-    error_message = "Vault env files must be mandatory while retaining the internal DNS route to blue/green APIs."
+    error_message = "Vault env files remain optional for bootstrap while retaining the internal DNS route to blue/green APIs."
   }
 }
