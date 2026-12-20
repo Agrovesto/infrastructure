@@ -191,7 +191,8 @@ run "mssql_backup_script_is_installed_without_compose_or_vault_refresh" {
       strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "aws s3 cp") &&
       strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "bash -n") &&
       !strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "docker compose") &&
-      !strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "prepare-vault")
+      !strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "prepare-vault") &&
+      strcontains(file("${path.module}/user_data.sh.tftpl"), "test -s /opt/agrovesto/scripts/backup-mssql.sh")
     )
     error_message = "The targeted SSM association only installs and syntax-checks the backup script; it must not restart Compose or Vault."
   }
