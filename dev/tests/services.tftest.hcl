@@ -199,6 +199,19 @@ run "sonar_database_in_mssql_bootstrap_and_backup_script" {
   }
 }
 
+run "mssql_backup_schedule_runs_while_dev_host_is_on" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(file("user_data.sh.tftpl"), "0 17 * * 1-5 root /opt/agrovesto/scripts/backup-mssql.sh") &&
+      strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "0 17 * * 1-5 root /opt/agrovesto/scripts/backup-mssql.sh") &&
+      strcontains(file("variables.tf"), "cron(0 20 ? * MON-FRI *)")
+    )
+    error_message = "The SQL backup must run at 17:00 UTC (18:00 Lagos) on weekdays, before the DEV EC2 host stops at 20:00 Lagos."
+  }
+}
+
 run "mssql_backup_script_is_installed_without_compose_or_vault_refresh" {
   command = plan
 
