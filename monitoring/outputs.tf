@@ -70,6 +70,16 @@ output "ecs_cluster_name" {
   value = aws_ecs_cluster.monitoring.name
 }
 
+output "monitoring_ec2_instance_id" {
+  description = "EC2 instance hosting all production monitoring services and scheduled tasks."
+  value       = aws_instance.monitoring.id
+}
+
+output "monitoring_ec2_private_ip" {
+  description = "Private address used by monitoring.internal endpoint records."
+  value       = aws_instance.monitoring.private_ip
+}
+
 output "security_group_ids" {
   value = {
     internal = aws_security_group.internal.id

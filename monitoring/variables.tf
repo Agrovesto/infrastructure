@@ -191,10 +191,10 @@ variable "python_version" {
   default = "3.12-slim"
 }
 
-# --- Sizing (Fargate CPU units / MiB) --------------------------------------------
+# --- Sizing (EC2-backed ECS CPU units / MiB) -------------------------------------
 
 variable "service_sizing" {
-  description = "cpu is in Fargate units (256 = 0.25 vCPU). One entry per ECS service; edge carries four containers"
+  description = "cpu is in ECS CPU units (256 = 0.25 vCPU). Services are scheduled on the dedicated monitoring EC2 host; edge carries four containers"
   type = map(object({
     cpu    = number
     memory = number
@@ -209,10 +209,22 @@ variable "service_sizing" {
   }
 }
 
-variable "use_fargate_spot" {
-  description = "Run the stateless collectors (Alloy, blackbox, pushgateway) on Fargate Spot (~70% cheaper, may be interrupted)"
-  type        = bool
-  default     = false
+
+variable "monitoring_instance_type" {
+  description = "Graviton EC2 instance type hosting the production monitoring services and scheduled jobs."
+  type        = string
+  default     = "t4g.xlarge"
+}
+
+variable "monitoring_root_volume_size_gb" {
+  description = "Encrypted gp3 root disk for the monitoring ECS container host."
+  type        = number
+  default     = 40
+
+  validation {
+    condition     = var.monitoring_root_volume_size_gb >= 30 && var.monitoring_root_volume_size_gb <= 200
+    error_message = "monitoring_root_volume_size_gb must be between 30 and 200."
+  }
 }
 
 # --- Retention --------------------------------------------------------------------
@@ -238,7 +250,7 @@ variable "traces_retention_hours" {
 }
 
 variable "log_retention_days" {
-  description = "Retention for the monitoring components' own ECS logs"
+  description = "Retention for the monitoring components' own container logs"
   type        = number
   default     = 30
 }

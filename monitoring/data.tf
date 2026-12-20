@@ -1,5 +1,9 @@
 data "aws_caller_identity" "current" {}
 
+data "aws_ssm_parameter" "ecs_optimized_arm64_ami" {
+  name = "/aws/service/ecs/optimized-ami/amazon-linux-2023/arm64/recommended/image_id"
+}
+
 data "aws_region" "current" {}
 
 # --- The prod stack's network, read by tag so the two states stay independent -----

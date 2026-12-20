@@ -322,3 +322,33 @@ resource "aws_iam_role_policy" "task_alerts_sns" {
     ]
   })
 }
+
+# EC2 container-instance role: ECS agent registration, image pulls and SSM access.
+resource "aws_iam_role" "monitoring_instance" {
+  name = "${local.name}-ec2-instance-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action = "sts:AssumeRole"
+    }]
+  })
+  tags = merge(local.tags, { Purpose = "ecs-container-instance" })
+}
+
+resource "aws_iam_role_policy_attachment" "monitoring_instance_ecs" {
+  role       = aws_iam_role.monitoring_instance.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
+}
+
+resource "aws_iam_role_policy_attachment" "monitoring_instance_ssm" {
+  role       = aws_iam_role.monitoring_instance.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "monitoring" {
+  name = "${local.name}-ec2-instance-profile"
+  role = aws_iam_role.monitoring_instance.name
+  tags = local.tags
+}

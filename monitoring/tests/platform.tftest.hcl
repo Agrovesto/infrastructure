@@ -1,6 +1,10 @@
 # Network discovery, storage, IAM, security groups, Cloud Map and config delivery.
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "ami-0123456789abcdef0" }
+  }
+}
 
 # The cost resources use the us-east-1 provider alias; without a mock for it the
 # test would configure the real provider and ask for credentials.
@@ -198,7 +202,7 @@ run "iam_is_scoped" {
   }
 }
 
-run "cloud_map_publishes_component_endpoints" {
+run "private_dns_records_point_to_the_EC2_monitoring_host" {
   command = plan
 
   assert {
@@ -207,18 +211,18 @@ run "cloud_map_publishes_component_endpoints" {
   }
 
   assert {
-    condition     = length(aws_service_discovery_service.monitoring) == 5
-    error_message = "Every ECS service needs one discovery name."
+    condition     = length(aws_route53_record.monitoring_endpoint) == 5
+    error_message = "Every monitoring service needs a private DNS A record."
   }
 
   assert {
-    condition     = one(one(aws_service_discovery_service.monitoring["prometheus"].dns_config).dns_records).type == "A"
-    error_message = "Discovery records must be A records."
+    condition     = aws_route53_record.monitoring_endpoint["prometheus"].type == "A" && aws_route53_record.monitoring_endpoint["prometheus"].records == [aws_instance.monitoring.private_ip]
+    error_message = "Prometheus DNS must point at the private EC2 container host."
   }
 
   assert {
-    condition     = one(one(aws_service_discovery_service.monitoring["edge"].dns_config).dns_records).ttl == 10
-    error_message = "Discovery TTL drifted."
+    condition     = aws_route53_record.monitoring_endpoint["edge"].ttl == 10
+    error_message = "The edge DNS TTL must stay short."
   }
 
   assert {
@@ -234,6 +238,40 @@ run "cloud_map_publishes_component_endpoints" {
   assert {
     condition     = aws_cloudwatch_log_group.monitoring.retention_in_days == 30
     error_message = "Component logs keep 30 days."
+  }
+}
+
+run "monitoring_host_is_private_and_hardened" {
+  command = plan
+
+  assert {
+    condition     = aws_instance.monitoring.instance_type == "t4g.xlarge"
+    error_message = "The monitoring workloads run on the dedicated Graviton EC2 size."
+  }
+
+  assert {
+    condition     = aws_instance.monitoring.associate_public_ip_address == false && aws_instance.monitoring.ebs_optimized && aws_instance.monitoring.monitoring
+    error_message = "The monitoring EC2 host must be private, EBS optimized and detailed-monitored."
+  }
+
+  assert {
+    condition     = one(aws_instance.monitoring.metadata_options).http_tokens == "required"
+    error_message = "The EC2 host must require IMDSv2."
+  }
+
+  assert {
+    condition     = aws_iam_instance_profile.monitoring.role == aws_iam_role.monitoring_instance.name
+    error_message = "The ECS container instance must use the dedicated EC2 role."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.monitoring_instance_ecs.policy_arn == "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
+    error_message = "The host needs the ECS container-instance permissions."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.monitoring_instance_ssm.policy_arn == "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+    error_message = "The host must be managed through Systems Manager."
   }
 }
 

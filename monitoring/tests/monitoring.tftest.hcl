@@ -1,6 +1,9 @@
 # Component task definitions, services, Grafana ingress and the cost pipeline.
 
 mock_provider "aws" {
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "ami-0123456789abcdef0" }
+  }
   # Mock values are generated strings, but the provider validates several
   # attributes as ARNs. Pin them so an apply run reaches the assertions.
   mock_resource "aws_ecs_cluster" {
@@ -158,22 +161,22 @@ variables {
   mssql_secret_name      = "arn:aws:secretsmanager:eu-west-1:221434544570:secret:nomaosDBcredentials-TEST01" # ggignore - test fixture, not a credential
 }
 
-run "components_run_on_fargate_with_their_own_state" {
+run "components_run_on_EC2_with_their_own_state" {
   command = plan
 
   assert {
-    condition     = aws_ecs_service.prometheus.launch_type == "FARGATE" && aws_ecs_service.grafana.launch_type == "FARGATE"
+    condition     = aws_ecs_service.prometheus.launch_type == "EC2" && aws_ecs_service.grafana.launch_type == "EC2"
     error_message = "Stateful components must run on on-demand Fargate."
   }
 
   assert {
-    condition     = aws_ecs_service.loki[0].launch_type == "FARGATE" && aws_ecs_service.tempo[0].launch_type == "FARGATE"
+    condition     = aws_ecs_service.loki[0].launch_type == "EC2" && aws_ecs_service.tempo[0].launch_type == "EC2"
     error_message = "Loki and Tempo must not be interrupted by Spot reclaims."
   }
 
   assert {
-    condition     = contains(aws_ecs_task_definition.prometheus.requires_compatibilities, "FARGATE") && aws_ecs_task_definition.prometheus.network_mode == "awsvpc"
-    error_message = "Prometheus must run as an awsvpc Fargate task."
+    condition     = contains(aws_ecs_task_definition.prometheus.requires_compatibilities, "EC2") && aws_ecs_task_definition.prometheus.network_mode == "bridge"
+    error_message = "Prometheus must run as an bridge Fargate task."
   }
 
   assert {
@@ -384,7 +387,7 @@ run "database_metrics_are_scheduled" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.mssql[0].ecs_target).launch_type == "FARGATE"
+    condition     = one(aws_cloudwatch_event_target.mssql[0].ecs_target).launch_type == "EC2"
     error_message = "The metrics task must run on Fargate."
   }
 
@@ -429,7 +432,7 @@ run "database_metrics_are_scheduled" {
   }
 
   assert {
-    condition     = contains(aws_ecs_service.grafana.network_configuration[0].security_groups, aws_security_group.internal.id)
+    condition     = contains(aws_instance.monitoring.vpc_security_group_ids, aws_security_group.internal.id)
     error_message = "While the MSSQL datasource is on, Grafana joins the internal SG — the path the RDS instance admits the monitoring stack through."
   }
 
@@ -477,8 +480,8 @@ run "ecs_collector_is_scheduled" {
   }
 
   assert {
-    condition     = aws_ecs_task_definition.collector[0].network_mode == "awsvpc" && contains(aws_ecs_task_definition.collector[0].requires_compatibilities, "FARGATE")
-    error_message = "The ECS collector must run as an awsvpc Fargate task."
+    condition     = aws_ecs_task_definition.collector[0].network_mode == "bridge" && contains(aws_ecs_task_definition.collector[0].requires_compatibilities, "EC2")
+    error_message = "The ECS collector must run as an bridge Fargate task."
   }
 
   assert {
@@ -815,7 +818,7 @@ run "monthly_report_is_mailed" {
   }
 
   assert {
-    condition     = aws_cloudwatch_event_target.report[0].ecs_target[0].launch_type == "FARGATE"
+    condition     = aws_cloudwatch_event_target.report[0].ecs_target[0].launch_type == "EC2"
     error_message = "The report task must run on Fargate."
   }
 

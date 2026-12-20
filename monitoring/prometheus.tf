@@ -2,8 +2,8 @@ resource "aws_ecs_task_definition" "prometheus" {
   family                   = "${local.name}-prometheus"
   cpu                      = local.sizing.prometheus.cpu
   memory                   = local.sizing.prometheus.memory
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
+  network_mode             = "bridge"
+  requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.task.arn
 
@@ -47,7 +47,7 @@ resource "aws_ecs_task_definition" "prometheus" {
         "--web.enable-remote-write-receiver",
       ]
 
-      portMappings = [{ name = "http", containerPort = 9090, protocol = "tcp" }]
+      portMappings = [{ name = "http", containerPort = 9090, hostPort = 9090, protocol = "tcp" }]
 
       mountPoints = [{ sourceVolume = "data", containerPath = "/prometheus", readOnly = false }]
 
@@ -71,7 +71,7 @@ resource "aws_ecs_service" "prometheus" {
   cluster         = aws_ecs_cluster.monitoring.id
   task_definition = aws_ecs_task_definition.prometheus.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
+  launch_type     = "EC2"
 
   enable_execute_command = true
 
@@ -80,15 +80,10 @@ resource "aws_ecs_service" "prometheus" {
     rollback = true
   }
 
-  network_configuration {
-    subnets          = [local.monitor_subnet_id]
-    security_groups  = [aws_security_group.internal.id]
-    assign_public_ip = false
-  }
 
-  service_registries {
-    registry_arn = aws_service_discovery_service.monitoring["prometheus"].arn
-  }
 
   tags = local.tags
+
+  depends_on = [aws_instance.monitoring]
+
 }

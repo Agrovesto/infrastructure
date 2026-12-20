@@ -22,27 +22,14 @@ locals {
   edge_aliases = ["alloy", "alertmanager", "blackbox", "pushgateway"]
 }
 
-resource "aws_service_discovery_service" "monitoring" {
+resource "aws_route53_record" "monitoring_endpoint" {
   for_each = local.discovery_services
 
-  name = each.key
-
-  dns_config {
-    namespace_id = aws_service_discovery_private_dns_namespace.monitoring.id
-
-    dns_records {
-      type = "A"
-      ttl  = 10
-    }
-
-    routing_policy = "MULTIVALUE"
-  }
-
-  health_check_custom_config {
-    failure_threshold = 1
-  }
-
-  tags = merge(local.tags, { Name = "${local.name}-${each.key}" })
+  zone_id = aws_service_discovery_private_dns_namespace.monitoring.hosted_zone
+  name    = each.key
+  type    = "A"
+  ttl     = 10
+  records = [aws_instance.monitoring.private_ip]
 }
 
 resource "aws_route53_record" "edge_alias" {
