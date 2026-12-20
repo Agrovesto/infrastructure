@@ -4,7 +4,7 @@
 
 All six production APIs remain on their existing ECS Fargate services. Vault is moved to one private EC2 instance in the existing VPC, using the existing encrypted EFS access point and KMS auto-unseal key. The existing ALB remains the only public entry point, and the existing single NAT gateway remains the outbound route for private workloads. No second ALB or NAT gateway is introduced.
 
-The six ECS APIs each retain a distinct task IAM role. Vault AWS IAM authentication binds each role to one read-only policy and that API’s own KV v2 path. In AWS IAM mode, the API tasks do not need AppRole SecretIDs stored in Secrets Manager.
+Each production API uses an individual AppRole and a read-only policy scoped to that API's KV v2 path. RoleID/SecretID pairs are stored in separate Secrets Manager secrets and injected only into the matching ECS task.
 
 ## Safety model
 
@@ -26,7 +26,7 @@ The EFS Raft directory must have exactly one active Vault writer. Terraform can 
 4. Verify Vault starts, uses the EFS mount, and auto-unseals with the existing KMS key. Confirm the EC2 target group is healthy with `aws elbv2 describe-target-health` using `terraform output -raw vault_ec2_target_group_arn`.
 5. Only after the EC2 Vault target is healthy, set `vault_compute = "ec2"` and apply the reviewed Terraform plan. Terraform removes the Fargate Vault task/service and switches the existing ALB listener rule to the EC2 instance target group. The six API ECS services are unchanged.
 
-## Stage 3 — configure per-API AWS IAM authentication
+## Stage 3 — configure per-API AppRole authentication
 
 1. From a secured operator workstation, set `VAULT_ADDR` to the existing production Vault URL and provide `VAULT_TOKEN` through a secure shell session.
 2. Run `./prod/configure-vault-aws-iam.sh`. It enables/configures the AWS auth mount, creates separate read-only KV v2 policies, and binds each API task-role ARN to its corresponding Vault role.
@@ -43,8 +43,8 @@ The EFS Raft directory must have exactly one active Vault writer. Terraform can 
 
 ## Safe defaults in this change
 
-- `vault_compute = "fargate"` — the current production Vault remains active.
-- `vault_ec2_host_enabled = false` — no EC2 host is created until Stage 1 is intentionally enabled.
-- `vault_auth_method = "aws"` — each API uses its task role when Vault secret retrieval is enabled.
+- `vault_compute = "fargate"` — the current production Vault remains active until the EC2 cutover.
+- `vault_ec2_host_enabled = true` — the EC2 host is prepared while the Fargate writer remains active.
+- `vault_auth_method = "approle"` — production uses per-API AppRole authentication.
 - `vault_secrets_enabled = false` — APIs retain their existing Secrets Manager/RDS bootstrap configuration until their Vault KV payloads have been populated and verified.
-- AppRole credential containers are not created while AWS IAM auth is selected.
+- Per-API AppRole credential containers are created before activation, so operators can populate them before ECS task definitions consume them.
