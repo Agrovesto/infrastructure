@@ -163,8 +163,37 @@ run "sonar_database_in_backup_set" {
   }
 
   assert {
-    condition     = contains(local.mssql_all_databases, "sonar") && strcontains(file("${path.module}/user_data.sh.tftpl"), "for db in $${db_list}; do")
-    error_message = "The nightly backup loop iterates the same set the bootstrap creates."
+    condition = (
+      contains(local.mssql_all_databases, "sonar") &&
+      strcontains(local.mssql_backup_script, "FROM sys.databases") &&
+      strcontains(local.mssql_backup_script, "database_id > 4") &&
+      strcontains(local.mssql_backup_script, "state_desc = N'ONLINE'") &&
+      strcontains(local.mssql_backup_script, "BACKUP DATABASE") &&
+      strcontains(local.mssql_backup_script, "aws s3 sync")
+    )
+    error_message = "The nightly backup discovers every online non-system database at runtime and uploads the resulting backups to S3."
+  }
+}
+
+run "mssql_backup_script_is_installed_without_compose_or_vault_refresh" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_s3_object.mssql_backup_script.key == "scripts/backup-mssql.sh" &&
+      aws_s3_object.mssql_backup_script.content == local.mssql_backup_script
+    )
+    error_message = "The runtime-discovery backup script is published as a separate versioned host-config object."
+  }
+
+  assert {
+    condition = (
+      strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "aws s3 cp") &&
+      strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "bash -n") &&
+      !strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "docker compose") &&
+      !strcontains(aws_ssm_association.mssql_backup_script_refresh.parameters.commands, "prepare-vault")
+    )
+    error_message = "The targeted SSM association only installs and syntax-checks the backup script; it must not restart Compose or Vault."
   }
 }
 
