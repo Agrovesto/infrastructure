@@ -173,6 +173,37 @@ run "instance" {
   }
 }
 
+run "ssh_ingress_is_omitted_when_no_cidr_is_configured" {
+  command = plan
+
+  variables {
+    allowed_ssh_cidrs = []
+  }
+
+  assert {
+    condition = !anytrue([
+      for rule in aws_security_group.ec2.ingress : rule.from_port == 22
+    ])
+    error_message = "With an empty SSH CIDR allow-list, no SSH ingress rule is emitted; SSM remains the remote-access path."
+  }
+}
+
+run "ssh_ingress_requires_an_explicit_cidr" {
+  command = plan
+
+  variables {
+    allowed_ssh_cidrs = ["198.51.100.10/32"]
+  }
+
+  assert {
+    condition = (
+      [for rule in aws_security_group.ec2.ingress : rule.cidr_blocks if rule.from_port == 22] ==
+      [["198.51.100.10/32"]]
+    )
+    error_message = "SSH is permitted only when an explicit source CIDR is configured."
+  }
+}
+
 # -----------------------------------------------------------------------------
 # Storage
 # -----------------------------------------------------------------------------
