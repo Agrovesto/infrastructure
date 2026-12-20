@@ -313,7 +313,7 @@ run "vault_ec2_host_is_prepared_without_switching_the_active_writer" {
 }
 
 run "vault_ec2_cutover_uses_the_private_instance_target" {
-  command = plan
+  command = apply
 
   variables {
     vault_compute          = "ec2"

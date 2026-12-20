@@ -185,7 +185,7 @@ run "service_port_rules_without_vault" {
 # -----------------------------------------------------------------------------
 
 run "database_and_efs_security_groups" {
-  command = plan
+  command = apply
 
   assert {
     condition     = [for i in aws_security_group.rds.ingress : i.from_port] == [1433]
