@@ -198,8 +198,11 @@ run "database_and_efs_security_groups" {
   }
 
   assert {
-    condition     = [for i in aws_security_group.efs[0].ingress : i.from_port] == [2049]
-    error_message = "EFS accepts NFS (2049) from the selected Vault compute target."
+    condition = (
+      length(aws_security_group.efs[0].ingress) == 2 &&
+      alltrue([for i in aws_security_group.efs[0].ingress : i.from_port == 2049 && i.to_port == 2049 && i.protocol == "tcp"])
+    )
+    error_message = "During the staged handover, EFS accepts NFS (2049) from both the active Fargate writer and prepared EC2 host."
   }
 }
 

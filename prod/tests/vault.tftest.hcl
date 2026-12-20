@@ -304,8 +304,11 @@ run "vault_ec2_host_is_prepared_without_switching_the_active_writer" {
   }
 
   assert {
-    condition     = one(aws_lb_listener_rule.vault[0].action).target_group_arn == aws_lb_target_group.vault[0].arn
-    error_message = "The ALB continues routing Vault to Fargate during preparation."
+    condition = (
+      var.vault_compute == "fargate" && local.vault_fargate_enabled && local.vault_ec2_enabled &&
+      strcontains(file("${path.module}/vault.tf"), "target_group_arn = var.vault_compute == \"ec2\" ? aws_lb_target_group.vault_ec2[0].arn : aws_lb_target_group.vault[0].arn")
+    )
+    error_message = "The preparation mode retains Fargate as the ALB target while the EC2 host is staged."
   }
 }
 

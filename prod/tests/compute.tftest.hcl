@@ -1041,8 +1041,11 @@ run "rekognition" {
   }
 
   assert {
-    condition     = aws_iam_role_policy.app_rekognition.name == "${local.name}-app-rekognition"
-    error_message = "The application role gets the Rekognition policy."
+    condition = alltrue([
+      for service in keys(var.services) :
+      aws_iam_role_policy.app_rekognition[service].name == "${local.name}-${service}-app-rekognition"
+    ])
+    error_message = "Every API task role gets its own Rekognition policy."
   }
 }
 
