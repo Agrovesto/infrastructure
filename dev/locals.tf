@@ -126,11 +126,9 @@ locals {
   # dev/sonarqube.tf and the password parameter in dev/host_config.tf.
   # ---------------------------------------------------------------------------
 
-  # The databases that actually get created and backed up: the caller's list plus
-  # SonarQube's, unioned here rather than requiring it to be listed in two places.
-  # Listing it twice is harmless — the union is deduplicated — but forgetting to
-  # add it to mssql_databases would otherwise mean a database that is created and
-  # never backed up, or the reverse.
+  # The databases included in the idempotent bootstrap: the caller's list
+  # plus SonarQube's when it uses MSSQL. The nightly backup has a separate,
+  # runtime-discovered inventory so adopted databases are covered too.
   sonarqube_on_mssql    = var.sonarqube.enabled && var.sonarqube.database_engine == "mssql"
   sonarqube_on_postgres = var.sonarqube.enabled && var.sonarqube.database_engine == "postgres"
 
