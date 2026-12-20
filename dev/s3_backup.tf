@@ -6,6 +6,10 @@ resource "aws_s3_bucket" "backup" {
   bucket        = "${local.name}-mssql-backups"
   force_destroy = var.backup_force_destroy
 
+  lifecycle {
+    prevent_destroy = true
+  }
+
   tags = merge(local.tags, {
     Name    = "${local.name}-mssql-backups"
     Purpose = "mssql-backup"
