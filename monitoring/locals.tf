@@ -38,8 +38,8 @@ locals {
   endpoints = {
     prometheus   = "http://prometheus.${local.dns_name}:9090"
     alertmanager = "http://alertmanager.${local.dns_name}:9093"
-    loki         = "http://loki.${local.dns_name}:3100"
-    tempo        = "http://tempo.${local.dns_name}:3200"
+    loki         = "http://loki.${local.dns_name}:13100"
+    tempo        = "http://tempo.${local.dns_name}:13200"
     grafana      = "http://grafana.${local.dns_name}:3000"
     alloy        = "http://alloy.${local.dns_name}"
     blackbox     = "http://blackbox.${local.dns_name}:9115"
@@ -169,11 +169,11 @@ locals {
 
       - job_name: loki
         static_configs:
-          - targets: ["loki.${local.dns_name}:3100"]
+          - targets: ["loki.${local.dns_name}:13100"]
 
       - job_name: tempo
         static_configs:
-          - targets: ["tempo.${local.dns_name}:3200"]
+          - targets: ["tempo.${local.dns_name}:13200"]
 
       - job_name: grafana
         static_configs:
@@ -865,7 +865,7 @@ locals {
 
     otelcol.exporter.otlp "tempo" {
       client {
-        endpoint = "tempo.${local.dns_name}:4317"
+        endpoint = "tempo.${local.dns_name}:14317"
 
         tls {
           insecure = true

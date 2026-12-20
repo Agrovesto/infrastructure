@@ -2,8 +2,8 @@ resource "aws_ecs_task_definition" "grafana" {
   family                   = "${local.name}-grafana"
   cpu                      = local.sizing.grafana.cpu
   memory                   = local.sizing.grafana.memory
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
+  network_mode             = "bridge"
+  requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.task.arn
 
@@ -34,7 +34,7 @@ resource "aws_ecs_task_definition" "grafana" {
       dependsOn = [{ containerName = "config", condition = "SUCCESS" }]
       user      = "472"
 
-      portMappings = [{ name = "http", containerPort = 3000, protocol = "tcp" }]
+      portMappings = [{ name = "http", containerPort = 3000, hostPort = 3000, protocol = "tcp" }]
       mountPoints  = [{ sourceVolume = "data", containerPath = "/var/lib/grafana", readOnly = false }]
 
       environment = concat(
@@ -132,10 +132,11 @@ resource "aws_ecs_service" "grafana" {
   cluster         = aws_ecs_cluster.monitoring.id
   task_definition = aws_ecs_task_definition.grafana.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
+  launch_type     = "EC2"
 
   enable_execute_command = true
   depends_on = [
+    aws_instance.monitoring,
     aws_ecs_service.prometheus,
     aws_ecs_service.loki,
     aws_ecs_service.tempo,
@@ -147,18 +148,7 @@ resource "aws_ecs_service" "grafana" {
     rollback = true
   }
 
-  network_configuration {
-    subnets = [local.monitor_subnet_id]
-    # The internal SG joins while the MSSQL datasource is on: the RDS
-    # instance admits the monitoring stack through it (the DMV metrics
-    # task's path), and the grafana SG alone only faces the ALB.
-    security_groups  = local.mssql_grafana_enabled ? [aws_security_group.grafana.id, aws_security_group.internal.id] : [aws_security_group.grafana.id]
-    assign_public_ip = false
-  }
 
-  service_registries {
-    registry_arn = aws_service_discovery_service.monitoring["grafana"].arn
-  }
 
   load_balancer {
     target_group_arn = aws_lb_target_group.grafana.arn
@@ -175,7 +165,7 @@ resource "aws_lb_target_group" "grafana" {
   name                 = "${local.name}-grafana"
   port                 = 3000
   protocol             = "HTTP"
-  target_type          = "ip"
+  target_type          = "instance"
   vpc_id               = data.aws_vpc.prod.id
   deregistration_delay = 30
 

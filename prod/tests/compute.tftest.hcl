@@ -123,7 +123,6 @@ override_data {
 }
 
 variables {
-  rabbitmq        = { enabled = false }
   import_existing = false
 
   # Test the new-instance defaults, not the adoption values in terraform.auto.tfvars.
@@ -131,6 +130,7 @@ variables {
   public_subnet_map_public_ip = false
 
   domain_name        = "nomaos.com"
+  vault_auth_method  = "approle"
   mssql_databases    = ["wallet", "onboarding", "input", "moneval", "serviceprovider"]
   log_retention_days = 30
 
@@ -175,6 +175,14 @@ variables {
       desired_count = 1
       subdomain     = "serviceprovider-api"
     }
+    agx = {
+      image         = "ealen/echo-server:latest"
+      port          = 5006
+      cpu           = 256
+      memory        = 512
+      desired_count = 1
+      subdomain     = "agx-api"
+    }
   }
 }
 
@@ -210,7 +218,7 @@ run "task_definitions" {
   command = plan
 
   assert {
-    condition     = length(aws_ecs_task_definition.services) == 5
+    condition     = length(aws_ecs_task_definition.services) == 6
     error_message = "One task definition per service."
   }
 
@@ -350,7 +358,7 @@ run "services" {
   command = plan
 
   assert {
-    condition     = length(aws_ecs_service.services) == 5
+    condition     = length(aws_ecs_service.services) == 6
     error_message = "One ECS service per entry in var.services."
   }
 
@@ -440,7 +448,12 @@ run "iam" {
 
   assert {
     condition     = aws_iam_role.ecs_task.name == "${var.project}-${var.environment}-ecs-task-role"
-    error_message = "Task role keeps its convention name."
+    error_message = "Legacy task role remains for scheduled DB-init and DB-size jobs."
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.services["wallet"].task_role_arn == aws_iam_role.ecs_task_by_service["wallet"].arn
+    error_message = "The Wallet ECS task assumes only its Wallet-specific task role."
   }
 
   assert {
@@ -515,12 +528,50 @@ run "container_definitions_with_vault_secrets" {
       [for s in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].secrets : s.name],
       "DB_PASSWORD"
     )
-    error_message = "Vault mode injects only this service's AppRole fields, not RDS bootstrap credentials."
+    error_message = "AppRole Vault mode injects only this service's AppRole fields, not RDS bootstrap credentials."
   }
 
   assert {
     condition     = contains([for e in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment : e.value if try(e.name, "") == "Vault__SecretPath"], "wallet/prod/appsettings")
     error_message = "Each Vault-enabled ECS service receives its exact appsettings path through .NET configuration."
+  }
+}
+
+
+
+run "container_definitions_with_vault_aws_iam" {
+  command = apply
+
+  variables {
+    vault_secrets_enabled = true
+    vault_auth_method     = "aws"
+  }
+
+  assert {
+    condition = (
+      aws_ecs_task_definition.services["wallet"].task_role_arn == aws_iam_role.ecs_task_by_service["wallet"].arn &&
+      length(try(jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].secrets, [])) == 0
+    )
+    error_message = "AWS IAM Vault mode uses the Wallet task role and injects no AppRole SecretID or DB master secret."
+  }
+
+  assert {
+    condition = alltrue([
+      for name, value in {
+        VAULT_AUTH_METHOD       = "aws"
+        VAULT_AWS_ROLE          = "wallet"
+        VAULT_AWS_REGION        = var.aws_region
+        VAULT_AWS_IAM_SERVER_ID = var.vault_aws_iam_server_id
+        Vault__AuthMethod       = "aws"
+        Vault__AwsRole          = "wallet"
+        Vault__AwsRegion        = var.aws_region
+        Vault__AwsIamServerId   = var.vault_aws_iam_server_id
+        } : contains([
+          for entry in jsondecode(aws_ecs_task_definition.services["wallet"].container_definitions)[0].environment :
+          "${entry.name}=${entry.value}"
+      ], "${name}=${value}")
+    ])
+    error_message = "AWS IAM Vault mode injects the task-role name, region and anti-replay ID in legacy and .NET settings."
   }
 }
 
@@ -543,7 +594,7 @@ run "autoscaling" {
   command = plan
 
   assert {
-    condition     = length(aws_appautoscaling_target.services) == 5
+    condition     = length(aws_appautoscaling_target.services) == 6
     error_message = "One autoscaling target per service."
   }
 
@@ -573,7 +624,7 @@ run "autoscaling" {
   }
 
   assert {
-    condition     = length(aws_appautoscaling_policy.services) == 5
+    condition     = length(aws_appautoscaling_policy.services) == 6
     error_message = "One scaling policy per service."
   }
 
@@ -711,8 +762,21 @@ run "sns_and_alarms" {
   }
 
   assert {
-    condition     = length(aws_iam_role_policy.ecs_task_sns) == 1
-    error_message = "The ECS task role may publish to the app topics."
+    condition     = length(aws_iam_role_policy.ecs_task_sns) == length(var.services)
+    error_message = "Every API task role may publish to the configured app topics."
+  }
+
+  assert {
+    condition     = length(aws_iam_role.ecs_task_by_service) == length(var.services)
+    error_message = "Each API service has its own ECS task role for service-specific Vault IAM identity."
+  }
+
+  assert {
+    condition = alltrue([
+      for service, role in aws_iam_role.ecs_task_by_service :
+      role.name == "${var.project}-${var.environment}-${service}-ecs-task-role"
+    ])
+    error_message = "Per-service task roles follow the project/environment/service naming convention."
   }
 
   assert {
@@ -849,8 +913,21 @@ run "iam_documents_and_wiring" {
   }
 
   assert {
-    condition     = one(data.aws_iam_policy_document.vault_task.statement).actions == toset(["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"])
+    condition = one([
+      for statement in data.aws_iam_policy_document.vault_task.statement :
+      statement.actions if statement.sid == "VaultAutoUnseal"
+    ]) == toset(["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"])
     error_message = "Vault gets only the KMS actions auto-unseal needs."
+  }
+
+  assert {
+    condition = (
+      one([for statement in data.aws_iam_policy_document.vault_task.statement : statement.actions
+      if statement.sid == "ResolveApiTaskRoleIdentities"]) == toset(["iam:GetRole"]) &&
+      toset(one([for statement in data.aws_iam_policy_document.vault_task.statement : statement.resources
+      if statement.sid == "ResolveApiTaskRoleIdentities"])) == toset([for role in values(aws_iam_role.ecs_task_by_service) : role.arn])
+    )
+    error_message = "Vault may resolve only the per-service ECS IAM task-role identities."
   }
 
   assert {
@@ -964,8 +1041,11 @@ run "rekognition" {
   }
 
   assert {
-    condition     = aws_iam_role_policy.app_rekognition.name == "${local.name}-app-rekognition"
-    error_message = "The application role gets the Rekognition policy."
+    condition = alltrue([
+      for service in keys(var.services) :
+      aws_iam_role_policy.app_rekognition[service].name == "${local.name}-${service}-app-rekognition"
+    ])
+    error_message = "Every API task role gets its own Rekognition policy."
   }
 }
 

@@ -5,7 +5,7 @@
   "items": [
     {
       "name": "monitoring: ECS collector task (every 2 min, ~45 s, 0.25 vCPU / 0.5 GB)",
-      "monthly_usd": 3.0,
+      "monthly_usd": 3,
       "why": "aws_ecs_task_definition with no aws_ecs_service: EventBridge starts it, so Infracost has no service to price."
     },
     {
@@ -20,7 +20,7 @@
     },
     {
       "name": "monitoring: monthly report task (1 run/month, ~90 s)",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "Same: scheduled task definition, no service. Rounds to zero."
     },
     {
@@ -35,8 +35,8 @@
     },
     {
       "name": "prod + dev: in-use public IPv4 addresses (dev Elastic IP, NAT gateway EIP, ALB)",
-      "monthly_usd": 10.95,
-      "why": "3 addresses x $0.005/hour x 730 h. Infracost's aws_eip only charges the ElasticIP:IdleAddress usage type, so attached addresses and the ALB's address show as free."
+      "monthly_usd": 14.6,
+      "why": "4 in-use public IPv4 addresses: Dev Elastic IP (1), Prod NAT Gateway EIP (1), and the internet-facing ALB in two public AZs (2). 4 x $0.005/hour x 730 hours."
     },
     {
       "name": "prod: internet egress (~50 GB/month through the ALB)",
@@ -45,38 +45,38 @@
     },
     {
       "name": "dev: Amplify — 2 apps (build minutes + served GB)",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "Free tier covers 1,000 build minutes and 15 GB served per month; ~$5/month once either is exceeded. aws_amplify_app is not in Infracost's price list."
     },
     {
       "name": "dev: EventBridge Scheduler (2 schedules, ~60 invocations/month)",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "aws_scheduler_schedule is not priced by Infracost; $1 per million invocations makes this zero at this volume."
     },
     {
       "name": "monitoring: SES (domain identity, DKIM records, ~1 report mail/month)",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "aws_ses_domain_identity is not priced by Infracost; domain verification is free and the first 3,000 messages/month cost $0."
     },
     {
       "name": "prod: SNS topic for the SQL Server disk alarm (e-mail subscription)",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "aws_sns_topic is priced per request; a handful of publishes a month is inside the free tier."
     },
     {
       "name": "monitoring: EventBridge rules (4) and the CUR report definition",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "aws_cloudwatch_event_rule and aws_cur_report_definition are not priced by Infracost; both are free, the Parquet they write is charged as S3 storage (usage file)."
     },
     {
       "name": "monitoring + prod: KMS API requests beyond the free tier",
-      "monthly_usd": 0.0,
+      "monthly_usd": 0,
       "why": "Keys themselves are priced ($1/month each, in the Infracost total); the request charge is $0.03 per 10,000 and this stack stays inside the free tier."
     },
     {
-      "name": "dev: t3.medium CPU credits",
-      "monthly_usd": 0.0,
-      "why": "The host can burst above baseline; the model assumes it does not. ~$0.05 per vCPU-hour if it does."
+      "name": "dev: t3.large CPU credits",
+      "monthly_usd": 0,
+      "why": "The host can burst above the 30% T3 baseline; the estimate assumes no sustained CPU-credit overage. Unlimited-mode CPU credit charges can add cost if average usage exceeds baseline."
     }
   ]
 }

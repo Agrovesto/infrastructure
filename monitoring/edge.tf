@@ -55,8 +55,8 @@ resource "aws_ecs_task_definition" "edge" {
   family                   = "${local.name}-edge"
   cpu                      = local.sizing.edge.cpu
   memory                   = local.sizing.edge.memory
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
+  network_mode             = "bridge"
+  requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.task.arn
 
@@ -98,10 +98,10 @@ resource "aws_ecs_task_definition" "edge" {
       ]
 
       portMappings = [
-        { name = "alloy-loki-push", containerPort = 3100, protocol = "tcp" },
-        { name = "alloy-otlp-grpc", containerPort = 4317, protocol = "tcp" },
-        { name = "alloy-otlp-http", containerPort = 4318, protocol = "tcp" },
-        { name = "alloy-http", containerPort = 12345, protocol = "tcp" },
+        { name = "alloy-loki-push", containerPort = 3100, hostPort = 3100, protocol = "tcp" },
+        { name = "alloy-otlp-grpc", containerPort = 4317, hostPort = 4317, protocol = "tcp" },
+        { name = "alloy-otlp-http", containerPort = 4318, hostPort = 4318, protocol = "tcp" },
+        { name = "alloy-http", containerPort = 12345, hostPort = 12345, protocol = "tcp" },
       ]
 
       mountPoints = [{ sourceVolume = "data-alloy", containerPath = "/alloy", readOnly = false }]
@@ -122,7 +122,7 @@ resource "aws_ecs_task_definition" "edge" {
         "--log.level=warn",
       ]
 
-      portMappings = [{ name = "alertmanager-http", containerPort = 9093, protocol = "tcp" }]
+      portMappings = [{ name = "alertmanager-http", containerPort = 9093, hostPort = 9093, protocol = "tcp" }]
 
       mountPoints = [{ sourceVolume = "data-alertmanager", containerPath = "/alertmanager", readOnly = false }]
 
@@ -145,7 +145,7 @@ resource "aws_ecs_task_definition" "edge" {
 
       command = ["--config.file=/blackbox/config/blackbox.yml"]
 
-      portMappings = [{ name = "blackbox-http", containerPort = 9115, protocol = "tcp" }]
+      portMappings = [{ name = "blackbox-http", containerPort = 9115, hostPort = 9115, protocol = "tcp" }]
 
       mountPoints = [{ sourceVolume = "data-blackbox", containerPath = "/blackbox", readOnly = false }]
 
@@ -168,7 +168,7 @@ resource "aws_ecs_task_definition" "edge" {
 
       command = ["--web.listen-address=:9091"]
 
-      portMappings = [{ name = "pushgateway-http", containerPort = 9091, protocol = "tcp" }]
+      portMappings = [{ name = "pushgateway-http", containerPort = 9091, hostPort = 9091, protocol = "tcp" }]
 
       healthCheck = {
         command     = ["CMD-SHELL", "wget -qO- http://127.0.0.1:9091/-/healthy > /dev/null || exit 1"]
@@ -191,19 +191,12 @@ resource "aws_ecs_service" "edge" {
   task_definition = aws_ecs_task_definition.edge.arn
   desired_count   = 1
 
-  launch_type = var.use_fargate_spot ? null : "FARGATE"
+  launch_type = "EC2"
 
-  dynamic "capacity_provider_strategy" {
-    for_each = var.use_fargate_spot ? [1] : []
-
-    content {
-      capacity_provider = "FARGATE_SPOT"
-      weight            = 1
-    }
-  }
 
   enable_execute_command = true
   depends_on = [
+    aws_instance.monitoring,
     aws_ecs_service.prometheus,
     aws_ecs_service.loki,
     aws_ecs_service.tempo
@@ -214,15 +207,7 @@ resource "aws_ecs_service" "edge" {
     rollback = true
   }
 
-  network_configuration {
-    subnets          = [local.monitor_subnet_id]
-    security_groups  = [aws_security_group.internal.id]
-    assign_public_ip = false
-  }
 
-  service_registries {
-    registry_arn = aws_service_discovery_service.monitoring["edge"].arn
-  }
 
   tags = local.tags
 }

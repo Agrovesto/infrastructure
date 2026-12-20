@@ -1,6 +1,10 @@
 # Remaining task definitions, secondary security-group rules and IAM policies.
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "ami-0123456789abcdef0" }
+  }
+}
 
 # The cost resources use the us-east-1 provider alias; without a mock for it the
 # test would configure the real provider and ask for credentials.
@@ -111,8 +115,8 @@ run "every_task_definition_is_complete" {
   }
 
   assert {
-    condition     = aws_ecs_task_definition.grafana.network_mode == "awsvpc" && contains(aws_ecs_task_definition.grafana.requires_compatibilities, "FARGATE")
-    error_message = "Tasks must run on awsvpc Fargate."
+    condition     = aws_ecs_task_definition.grafana.network_mode == "bridge" && contains(aws_ecs_task_definition.grafana.requires_compatibilities, "EC2")
+    error_message = "Tasks must run on bridge Fargate."
   }
 
   assert {
@@ -152,7 +156,7 @@ run "secondary_ingress_rules_are_pinned" {
   command = plan
 
   assert {
-    condition     = aws_security_group_rule.internal_tempo_query.from_port == 3200 && aws_security_group_rule.internal_tempo_query.to_port == 3200
+    condition     = aws_security_group_rule.internal_tempo_query.from_port == 13200 && aws_security_group_rule.internal_tempo_query.to_port == 13200
     error_message = "Tempo query port drifted."
   }
 
@@ -244,8 +248,8 @@ run "storage_and_schedule_settings" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.budget[0].ecs_target).task_count == 1 && one(one(aws_cloudwatch_event_target.budget[0].ecs_target).network_configuration).assign_public_ip == false
-    error_message = "The budget task must run one private task per schedule."
+    condition     = one(aws_cloudwatch_event_target.budget[0].ecs_target).task_count == 1 && one(aws_cloudwatch_event_target.budget[0].ecs_target).launch_type == "EC2"
+    error_message = "The budget job must run one ECS task on the private EC2 host."
   }
 
   assert {
@@ -254,12 +258,12 @@ run "storage_and_schedule_settings" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.mssql[0].ecs_target).platform_version == "1.4.0"
-    error_message = "The metrics task runs on the Fargate 1.4.0 platform."
+    condition     = one(aws_cloudwatch_event_target.mssql[0].ecs_target).launch_type == "EC2"
+    error_message = "The metrics task runs on the EC2-backed ECS capacity."
   }
 
   assert {
-    condition     = aws_ecs_task_definition.mssql_metrics[0].network_mode == "awsvpc"
+    condition     = aws_ecs_task_definition.mssql_metrics[0].network_mode == "bridge"
     error_message = "The metrics task mounts the shared config volume."
   }
 

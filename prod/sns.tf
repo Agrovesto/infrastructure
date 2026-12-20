@@ -95,10 +95,10 @@ resource "aws_sns_topic_subscription" "app_email" {
 
 # The ECS services publish to the app topics.
 resource "aws_iam_role_policy" "ecs_task_sns" {
-  count = length(var.app_sns_topics) > 0 ? 1 : 0
+  for_each = length(var.app_sns_topics) > 0 ? var.services : {}
 
-  name = "${local.name}-ecs-task-sns"
-  role = aws_iam_role.ecs_task.id
+  name = "${local.name}-${each.key}-ecs-task-sns"
+  role = aws_iam_role.ecs_task_by_service[each.key].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

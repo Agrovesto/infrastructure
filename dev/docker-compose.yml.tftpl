@@ -88,9 +88,16 @@ services:
     # in S3/Compose config; optional keeps the initial host bootstrap working.
     env_file:
       - path: /data/vault/services/${name}.env
-        required: false
+        # Vault is mandatory in dev. Run configure-vault-services.sh after the
+        # Vault instance is initialized and before starting/restarting APIs.
+        required: true
     environment:
-      Vault__SecretPath: "${name}/staging/appsettings"
+      Vault__Enabled: "true"
+      Vault__SecretPath: "${vault_service_secret_paths[name]}"
+%{ if name == "onboarding" ~}
+      # Onboarding resolves Vault:Path as a combined <mount>/<logical-path>.
+      Vault__Path: "kv/${vault_service_secret_paths[name]}"
+%{ endif ~}
 %{ for k, v in api.env ~}
       ${k}: "${v}"
 %{ endfor ~}

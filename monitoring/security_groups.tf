@@ -19,9 +19,19 @@ resource "aws_security_group_rule" "internal_prometheus" {
 resource "aws_security_group_rule" "internal_loki" {
   type              = "ingress"
   security_group_id = aws_security_group.internal.id
-  description       = "Loki push and query API"
+  description       = "Loki push API through Alloy (host port 3100)"
   from_port         = 3100
   to_port           = 3100
+  protocol          = "tcp"
+  cidr_blocks       = [data.aws_vpc.prod.cidr_block]
+}
+
+resource "aws_security_group_rule" "internal_loki_query" {
+  type              = "ingress"
+  security_group_id = aws_security_group.internal.id
+  description       = "Loki query API via EC2 host port 13100"
+  from_port         = 13100
+  to_port           = 13100
   protocol          = "tcp"
   cidr_blocks       = [data.aws_vpc.prod.cidr_block]
 }
@@ -29,9 +39,9 @@ resource "aws_security_group_rule" "internal_loki" {
 resource "aws_security_group_rule" "internal_tempo_query" {
   type              = "ingress"
   security_group_id = aws_security_group.internal.id
-  description       = "Tempo query API"
-  from_port         = 3200
-  to_port           = 3200
+  description       = "Tempo query API via EC2 host port 13200"
+  from_port         = 13200
+  to_port           = 13200
   protocol          = "tcp"
   cidr_blocks       = [data.aws_vpc.prod.cidr_block]
 }
@@ -42,6 +52,16 @@ resource "aws_security_group_rule" "internal_otlp" {
   description       = "OTLP gRPC/HTTP (Tempo, Alloy)"
   from_port         = 4317
   to_port           = 4318
+  protocol          = "tcp"
+  cidr_blocks       = [data.aws_vpc.prod.cidr_block]
+}
+
+resource "aws_security_group_rule" "internal_tempo_otlp" {
+  type              = "ingress"
+  security_group_id = aws_security_group.internal.id
+  description       = "Tempo OTLP receiver host ports behind Alloy"
+  from_port         = 14317
+  to_port           = 14318
   protocol          = "tcp"
   cidr_blocks       = [data.aws_vpc.prod.cidr_block]
 }

@@ -31,7 +31,7 @@ output "ecs_cluster_name" {
 output "ecs_service_names" {
   value = merge(
     { for k, s in aws_ecs_service.services : k => s.name },
-    var.enable_vault ? { vault = aws_ecs_service.vault[0].name } : {}
+    local.vault_fargate_enabled ? { vault = aws_ecs_service.vault[0].name } : {}
   )
 }
 
@@ -39,7 +39,7 @@ output "ecs_deployment_controller" {
   description = "Deployment controller type for the application and Vault ECS services"
   value = merge(
     { for service, ecs_service in aws_ecs_service.services : service => one(ecs_service.deployment_controller).type },
-    var.enable_vault ? { vault = one(aws_ecs_service.vault[0].deployment_controller).type } : {}
+    local.vault_fargate_enabled ? { vault = one(aws_ecs_service.vault[0].deployment_controller).type } : {}
   )
 }
 
@@ -49,14 +49,19 @@ output "vault_service_access" {
     mount                 = local.vault_kv_mount
     path_environment      = local.vault_path_environment
     vault_secrets_enabled = var.vault_secrets_enabled
+    vault_auth_method     = var.vault_auth_method
+    aws_auth_mount        = var.vault_aws_auth_mount
+    aws_iam_server_id     = var.vault_aws_iam_server_id
     cluster               = aws_ecs_cluster.main.name
     services = {
-      for service, secret in aws_secretsmanager_secret.vault_service_credentials :
+      for service in keys(var.services) :
       service => {
         secret_path            = local.vault_service_paths[service]
         policy                 = "prod-${service}-read"
         approle                = "prod-${service}"
-        credentials_secret_arn = secret.arn
+        aws_auth_role          = service
+        task_role_arn          = aws_iam_role.ecs_task_by_service[service].arn
+        credentials_secret_arn = try(aws_secretsmanager_secret.vault_service_credentials[service].arn, null)
         ecs_service            = aws_ecs_service.services[service].name
       }
     }
@@ -67,6 +72,27 @@ output "vault_service_access" {
 
 output "vault_url" {
   value = var.enable_vault ? "https://${var.vault_subdomain}.${var.domain_name}" : null
+}
+
+output "vault_compute" {
+  description = "Selected Vault runtime."
+  value       = var.enable_vault ? var.vault_compute : null
+}
+output "vault_ec2_instance_id" {
+  description = "Private EC2 Vault host ID; null until the host is pre-provisioned."
+  value       = local.vault_ec2_enabled ? aws_instance.vault_host[0].id : null
+}
+output "vault_ec2_private_ip" {
+  description = "Private IP of the pre-provisioned EC2 Vault host."
+  value       = local.vault_ec2_enabled ? aws_instance.vault_host[0].private_ip : null
+}
+output "vault_ec2_security_group_id" {
+  description = "Security group of the pre-provisioned private Vault host."
+  value       = local.vault_ec2_enabled ? aws_security_group.vault_ec2[0].id : null
+}
+output "vault_ec2_target_group_arn" {
+  description = "ALB target group for the pre-provisioned EC2 Vault host."
+  value       = local.vault_ec2_enabled ? aws_lb_target_group.vault_ec2[0].arn : null
 }
 
 output "vault_kms_key_id" {
@@ -170,13 +196,4 @@ output "rekognition" {
     video_queue_url           = aws_sqs_queue.rekognition_video.id
     liveness_identity_pool_id = one(aws_cognito_identity_pool.liveness[*].id)
   }
-}
-
-output "rabbitmq_access" {
-  description = "Private ECS-only TLS endpoints and admin secret ARN (no password)."
-  value = var.rabbitmq.enabled ? {
-    amqps_endpoints  = aws_mq_broker.rabbitmq[0].instances[0].endpoints
-    management_url   = aws_mq_broker.rabbitmq[0].instances[0].console_url
-    admin_secret_arn = aws_secretsmanager_secret.rabbitmq[0].arn
-  } : null
 }

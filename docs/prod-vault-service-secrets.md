@@ -1,6 +1,6 @@
 # Production ECS services: Vault paths and per-service AppRoles
 
-This runbook wires the five production API services to service-scoped KV v2
+This runbook wires the six production API services to service-scoped KV v2
 paths. Terraform exposes the path/access metadata and creates empty Secrets
 Manager containers for AppRole credentials; an operator initializes Vault,
 configures roles, and writes the real application payloads. No secret values or
@@ -12,7 +12,7 @@ The current production defaults resolve to:
 
 - **ECS cluster:** `agrovesto-prod` (`terraform output ecs_cluster_name`).
 - **Application ECS services:** `wallet`, `onboarding`, `input`, `moneval`,
-  `serviceprovider`.
+  `serviceprovider`, and `agx`.
 - **Vault ECS service:** `vault` when `enable_vault = true` (true by default).
 - `terraform output ecs_service_names` returns the service-name map; it includes
   `vault` when Vault is enabled.
@@ -25,21 +25,26 @@ rollback—not the CodeDeploy blue/green controller.
 
 ## Per-service path convention
 
-Paths follow the requested `kv/<service>/<environment>/appsettings` shape. The
-Dev path namespace is `staging`; this Prod stack uses `prod`:
+Paths are deliberately mapped to each application's existing configuration
+contract. Dev uses the `staging` namespace; this Prod stack uses `prod`. Input
+Financing retains the legacy `input-financing` name and singular `appsetting`
+suffix. Wallet and AGX each use their own dedicated service namespace:
 
 | ECS service | Vault UI / `Vault:SecretPath` | KV v2 API path | AppRole | Secrets Manager credential name |
 |---|---|---|---|---|
 | `wallet` | `kv/wallet/prod/appsettings` | `kv/data/wallet/prod/appsettings` | `prod-wallet` | `agrovesto-prod/wallet/vault-approle` |
 | `onboarding` | `kv/onboarding/prod/appsettings` | `kv/data/onboarding/prod/appsettings` | `prod-onboarding` | `agrovesto-prod/onboarding/vault-approle` |
-| `input` | `kv/input/prod/appsettings` | `kv/data/input/prod/appsettings` | `prod-input` | `agrovesto-prod/input/vault-approle` |
+| `input` | `kv/input-financing/prod/appsetting` | `kv/data/input-financing/prod/appsetting` | `prod-input` | `agrovesto-prod/input/vault-approle` |
 | `moneval` | `kv/moneval/prod/appsettings` | `kv/data/moneval/prod/appsettings` | `prod-moneval` | `agrovesto-prod/moneval/vault-approle` |
 | `serviceprovider` | `kv/serviceprovider/prod/appsettings` | `kv/data/serviceprovider/prod/appsettings` | `prod-serviceprovider` | `agrovesto-prod/serviceprovider/vault-approle` |
+| `agx` | `kv/agx/prod/appsettings` | `kv/data/agx/prod/appsettings` | `prod-agx` | `agrovesto-prod/agx/vault-approle` |
 
-There is currently **no `nomaos` ECS API service in Prod**. The supplied
-`kv/nomaos/staging/appsettings` example corresponds to the Dev `nomaos` API. A
-Prod `kv/nomaos/prod/appsettings` path will be generated only if `nomaos` is
-added to `prod/var.services`.
+There is no separate `nomaos` ECS service in Prod; Wallet uses its own
+`kv/wallet/prod/appsettings` path and AppRole. AGX is registered as a sixth ECS
+service and has its own AppRole and `kv/agx/prod/appsettings` path. Its current
+ECS image is the same echo-server bootstrap placeholder used by the other APIs;
+replace it with the real AGX API image before routing production traffic. The
+infrastructure does not create or migrate an AGX database as part of this PR.
 
 Each policy grants `read` only on that service's KV path and descendants. It
 also grants only self-token renew/lookup/revoke capabilities. `token_no_default_policy`
@@ -47,15 +52,43 @@ remains enabled; no service can list or write KV data or read another service's
 path. AppRole tokens have a 1-hour TTL and a 24-hour maximum; SecretIDs are
 valid for one year (`8760h`), so schedule rotation before expiry.
 
-When `vault_secrets_enabled = true`, ECS sets `Vault__SecretPath` to the full UI
-path. For .NET, `Vault__SecretPath` maps to the JSON configuration key
-`{"Vault":{"SecretPath":"..."}}`. The tasks also receive `VAULT_SECRET_PATH`,
-`VAULT_KV_MOUNT=kv`, `VAULT_AUTH_METHOD=approle`, and `VAULT_ADDR`. ECS injects
-that service's `VAULT_ROLE_ID` and `VAULT_SECRET_ID` from its own Secrets Manager
-secret. Terraform stores only the secret container metadata/ARN, never its
-SecretString value. Unlike Dev EC2, Prod Fargate does not use host-side plaintext
-`.env` files: each task definition carries that service's non-secret settings
-and references its own Secrets Manager credential bundle for secret values.
+When `vault_secrets_enabled = true`, ECS sets `Vault__SecretPath` to the path
+inside the `kv` mount and `Vault__Path` to the combined `kv/<secret-path>` value
+for the Onboarding `Vault:Path` contract. Tasks receive `Vault__MountPoint=kv`,
+`Vault__Address`, `Vault__Uri` and the compatible `VAULT_*` variables.
+
+The default `vault_auth_method = "approle"` preserves the existing flow:
+ECS injects the service's RoleID and SecretID from its dedicated Secrets Manager
+bundle under both `VAULT_ROLE_ID` / `VAULT_SECRET_ID` and the .NET
+`Vault__RoleId` / `Vault__SecretId` names. M&E's AppRole values remain
+Base64-encoded because its application decodes them at startup; the other API
+credentials remain raw.
+
+An opt-in `vault_auth_method = "aws"` mode is prepared alongside AppRole.
+Each API has a dedicated ECS task role. Terraform injects `VAULT_AUTH_METHOD=aws`,
+the matching `VAULT_AWS_ROLE`, region and `VAULT_AWS_IAM_SERVER_ID` (and the
+equivalent .NET `Vault__*` values). The application signs an STS
+`GetCallerIdentity` request with its short-lived ECS task-role credentials and
+logs in through Vault's AWS auth method. In this mode ECS injects neither
+AppRole RoleID/SecretID nor the RDS master DB fields; application settings,
+including connection strings, must already exist at that service's KV path.
+
+**Do not switch `vault_auth_method` to `aws` until the application PRs are
+merged/deployed, the Vault AWS auth mount is configured, and all six role
+bindings have been created and tested.** With the infrastructure applied and
+`vault_auth_method=approle`, run `bash prod/configure-vault-aws-iam.sh` from
+the repository root after authenticating the Vault CLI as an administrator.
+That script is idempotent and binds each role only to its corresponding ECS
+task-role ARN and existing read-only KV policy. It does not create secret
+payloads or remove AppRole credentials.
+
+Keep `configure-vault-services.sh`, its AppRole policies and Secrets Manager
+bundles during the migration window. They are the rollback path; remove them
+only after the IAM mode has been deployed, observed and tested successfully.
+The RDS master credential in Secrets Manager remains for DB initialization and
+the non-Vault bootstrap mode. Production Fargate does not use host-side `.env`
+files. Dev stays on AppRole until each container can receive a distinct AWS
+identity (the current shared EC2 instance profile cannot distinguish services).
 
 ## Provision access and credentials
 
@@ -98,16 +131,20 @@ and references its own Secrets Manager credential bundle for secret values.
    Use distinct service-scoped database logins where possible. Do not copy the
    shared RDS master credential into each app path; this infrastructure does not
    create application SQL users or infer the appsettings schema.
-5. Update the application to authenticate with AppRole, read its own KV v2
-   `appsettings` path, and bind the resulting data to its configuration. The
-   application must understand KV v2's response envelope. Redeploy/verify the
-   real service images before switching the infrastructure flag.
+5. Confirm the application images understand their own path and KV v2
+   response shape. In particular, M&E expects Base64-encoded AppRole credentials.
+   Production application code treats Vault as mandatory (Onboarding rejects an
+   explicit Vault disable outside Development), so do not roll out the real API
+   images while the task definitions are still in the placeholder/bootstrap
+   state.
 6. Only after every path, AppRole SecretID, and payload is ready, set
    `vault_secrets_enabled = true` and apply. ECS task definitions then inject
    each service's RoleID/SecretID from its own Secrets Manager ARN and stop
-   injecting the RDS master DB_USER/DB_PASSWORD fields. The app must obtain its
-   database credentials from Vault. If an app still relies on `DB_USER` or
-   `DB_PASSWORD` environment variables, update its configuration first.
+   injecting the RDS master `DB_USER` / `DB_PASSWORD` fields. The applications
+   must obtain their database credentials from Vault. Deploy the real API images
+   with this apply (or immediately after it) and verify readiness. Any app that
+   still relies on the bootstrap DB environment variables must be corrected
+   before enabling this switch.
 
 ## SecretID rotation
 

@@ -598,7 +598,7 @@ run "github_sso_uses_https_and_ssm_credentials" {
       aws_s3_object.host_config["edge/Caddyfile"].content == local.caddyfile &&
       aws_s3_object.host_config["scripts/configure-sonarqube-team-permissions.sh"].content == file("${path.module}/configure-sonarqube-team-permissions.sh")
     )
-    error_message = "SSO ships the Caddy config and SonarQube team-role bootstrap script alongside five core files, five per-service Vault access assets, and sixteen logging assets."
+    error_message = "SSO ships the Caddy config and SonarQube team-role bootstrap script alongside the core files, per-service Vault access assets, and logging assets."
   }
   assert {
     condition = alltrue([
@@ -1095,15 +1095,15 @@ run "per_service_vault_policies_and_env_files" {
     condition = alltrue([
       for service in keys(var.apis) :
       contains(keys(local.host_config_files), "vault/service-policies/${service}.hcl") &&
-      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings\"") &&
-      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings\" {\n  capabilities = [\"read\"]") &&
-      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings/*\" {\n  capabilities = [\"read\"]") &&
-      !strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${service}/staging/appsettings\" {\n  capabilities = [\"update\"]") &&
+      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}\"") &&
+      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}\" {\n  capabilities = [\"read\"]") &&
+      strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}/*\" {\n  capabilities = [\"read\"]") &&
+      !strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"kv/data/${local.vault_service_secret_paths[service]}\" {\n  capabilities = [\"update\"]") &&
       !strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "\"list\"") &&
       strcontains(local.host_config_files["vault/service-policies/${service}.hcl"].content, "path \"auth/token/renew-self\"") &&
       strcontains(local.docker_compose, "path: /data/vault/services/${service}.env")
     ])
-    error_message = "Each API must receive a unique read-only KV v2 policy and a matching optional host env file."
+    error_message = "Each API must receive a unique read-only KV v2 policy and a required host env file."
   }
 
   assert {
@@ -1121,12 +1121,12 @@ run "per_service_vault_policies_and_env_files" {
 
   assert {
     condition = (
-      strcontains(local.docker_compose, "required: false") &&
+      strcontains(local.docker_compose, "required: true") &&
       strcontains(local.host_config_files["scripts/connect-vault-network.sh"].content, "docker network connect --alias vault") &&
       strcontains(file("${path.module}/user_data.sh.tftpl"), "connect-vault-network.sh") &&
       strcontains(file("${path.module}/prepare-vault.sh.tftpl"), "connect-vault-network.sh") &&
       strcontains(file("${path.module}/ec2.tf"), "bash /opt/agrovesto/scripts/connect-vault-network.sh")
     )
-    error_message = "Vault must gain an internal DNS route to blue/green APIs after Compose starts, without changing its Compose network definition."
+    error_message = "Vault env files must be mandatory while retaining the internal DNS route to blue/green APIs."
   }
 }

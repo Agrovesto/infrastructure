@@ -49,8 +49,8 @@ resource "aws_ecs_task_definition" "mssql_metrics" {
   family                   = "${local.name}-mssql-metrics"
   cpu                      = 256
   memory                   = 512
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
+  network_mode             = "bridge"
+  requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.task.arn
 
@@ -122,13 +122,9 @@ resource "aws_cloudwatch_event_target" "mssql" {
   ecs_target {
     task_count          = 1
     task_definition_arn = aws_ecs_task_definition.mssql_metrics[0].arn
-    launch_type         = "FARGATE"
-    platform_version    = "1.4.0"
-
-    network_configuration {
-      subnets          = [local.monitor_subnet_id]
-      security_groups  = [aws_security_group.internal.id]
-      assign_public_ip = false
-    }
+    launch_type         = "EC2"
   }
+
+  depends_on = [aws_instance.monitoring]
+
 }

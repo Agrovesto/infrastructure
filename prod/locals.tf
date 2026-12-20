@@ -36,6 +36,11 @@ locals {
   # NAT gateways: one per public subnet (HA, prod default) or a single shared one.
   nat_count = var.single_nat_gateway ? 1 : length(var.public_subnet_cidrs)
 
+  # During preparation, Fargate remains the active Vault Raft writer; the
+  # EC2 host mounts EFS but does not start Vault until the maintenance cutover.
+  vault_fargate_enabled = var.enable_vault && var.vault_compute == "fargate"
+  vault_ec2_enabled     = var.enable_vault && (var.vault_ec2_host_enabled || var.vault_compute == "ec2")
+
   # ---------------------------------------------------------------------------
   # OpenTelemetry
   # ---------------------------------------------------------------------------
@@ -80,25 +85,16 @@ locals {
   # Services / DNS
   # ---------------------------------------------------------------------------
 
-  # Shared network identity for each application service. Keep the RabbitMQ
-  # client SG on every task only while the broker is enabled.
-  ecs_service_security_groups = {
-    for service_name in keys(var.services) : service_name => concat(
-      [aws_security_group.ecs.id],
-      var.rabbitmq.enabled ? [aws_security_group.rabbitmq_clients[0].id] : []
-    )
-  }
-
   # <subdomain>.<domain> for every service (+ Vault), e.g. wallet.nomaos.com
   service_fqdns = merge(
     { for k, svc in var.services : k => "${svc.subdomain}.${var.domain_name}" },
     var.enable_vault ? { vault = "${var.vault_subdomain}.${var.domain_name}" } : {}
   )
 
-  # Every distinct task port the ALB must reach (service ports + Vault's).
+  # Fargate Vault (until cutover) shares the ECS SG; EC2 Vault uses its own SG.
   service_ports = toset(concat(
     [for svc in var.services : svc.port],
-    var.enable_vault ? [var.vault_port] : []
+    local.vault_fargate_enabled ? [var.vault_port] : []
   ))
 
   zone_id = var.create_hosted_zone ? aws_route53_zone.this[0].zone_id : var.existing_zone_id
